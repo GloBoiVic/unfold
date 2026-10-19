@@ -17,7 +17,8 @@ struct UnfoldApp: App {
             let journal = Journal(
                 container: container,
                 audio: try AudioStore.appDefault(),
-                transcriber: SpeechAnalyzerTranscriber()
+                transcriber: SpeechAnalyzerTranscriber(),
+                extractor: FoundationModelsExtractor()
             )
             // Finish crash recovery before anything else touches the journal.
             try journal.recoverInterruptedWork()
@@ -31,12 +32,24 @@ struct UnfoldApp: App {
         }
     }
 
+    /// Apple Intelligence can finish downloading while the app is open.
+    /// Check now and then so waiting entries are organized without a relaunch.
+    private func resumeWhenModelIsReady() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(60))
+            if journal.hasEntriesWaitingForModel {
+                await journal.processPending()
+            }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(journal)
                 .environment(recording)
                 .task { await journal.processPending() }
+                .task { await resumeWhenModelIsReady() }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
@@ -47,14 +60,14 @@ struct UnfoldApp: App {
     }
 }
 
-/// Asks iOS for a little extra time so a transcription can finish if the
-/// person switches apps. Unfinished work resumes on next launch either way.
+/// Asks iOS for a little extra time so transcribing or organizing can finish
+/// if the person switches apps. Unfinished work resumes on next launch either way.
 final class BackgroundTime {
     private var identifier: UIBackgroundTaskIdentifier = .invalid
 
     func begin() {
         guard identifier == .invalid else { return }
-        identifier = UIApplication.shared.beginBackgroundTask(withName: "Transcription") { [weak self] in
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Processing") { [weak self] in
             self?.end()
         }
     }

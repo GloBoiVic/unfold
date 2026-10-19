@@ -58,7 +58,13 @@ struct EntryDetailView: View {
     private var transcriptSection: some View {
         switch entry.status {
         case .transcribed:
-            Text(entry.transcript ?? "")
+            if !entry.themes.isEmpty {
+                ThemeChips(themes: entry.themes)
+            }
+            OrganizedSection(entry: entry)
+                .padding(18)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            Text(highlightedTranscript(entry.transcript ?? "", passages: entry.passages))
                 .font(.system(.body, design: .serif))
                 .lineSpacing(5)
                 .textSelection(.enabled)

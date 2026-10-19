@@ -3,7 +3,7 @@ import Observation
 import SwiftData
 
 /// The journal's single source of truth: creates entries, runs transcription
-/// in the background, and recovers work that was interrupted.
+/// and organizing in the background, and recovers work that was interrupted.
 ///
 /// Order of safety: audio is written to disk first, the entry is saved
 /// before any processing starts, and every processing step can be re-run.
@@ -13,6 +13,7 @@ public final class Journal {
     public var context: ModelContext { container.mainContext }
     public let audio: AudioStore
     private let transcriber: any Transcribing
+    private let extractor: any PassageExtracting
 
     /// Recordings shorter than this are treated as accidental taps.
     public static let minimumDuration: TimeInterval = 1
@@ -24,10 +25,14 @@ public final class Journal {
     public var onProcessingStarted: (() -> Void)?
     public var onProcessingFinished: (() -> Void)?
 
-    public init(container: ModelContainer, audio: AudioStore, transcriber: any Transcribing) {
+    /// Theme names offered to the model so it reuses them.
+    static let existingThemeLimit = 30
+
+    public init(container: ModelContainer, audio: AudioStore, transcriber: any Transcribing, extractor: any PassageExtracting) {
         self.container = container
         self.audio = audio
         self.transcriber = transcriber
+        self.extractor = extractor
     }
 
     // MARK: Recording lifecycle
@@ -72,6 +77,23 @@ public final class Journal {
         await processPending()
     }
 
+    /// Manual retry of organizing after automatic attempts ran out.
+    public func retryAnalysis(_ entry: Entry) async {
+        guard entry.analysisStatus == .failed else { return }
+        entry.analysisAttempts = 0
+        entry.analysisFailureReason = nil
+        entry.analysisStatus = .pending
+        try? context.save()
+        await processPending()
+    }
+
+    /// Whether any entry is waiting for the on-device model to become available.
+    public var hasEntriesWaitingForModel: Bool {
+        let waiting = AnalysisStatus.waitingForModel.rawValue
+        let count = try? context.fetchCount(FetchDescriptor<Entry>(predicate: #Predicate { $0.analysisStatusRaw == waiting }))
+        return (count ?? 0) > 0
+    }
+
     // MARK: Recovery
 
     /// Run once at launch, before any new recording starts. Puts every entry
@@ -98,6 +120,26 @@ public final class Journal {
                 entry.status = .saved
             }
         }
+        for entry in try entries(withAnalysisStatus: .analyzing) {
+            entry.analysisAttempts += 1
+            if entry.analysisAttempts >= Self.maxAutomaticAttempts {
+                entry.analysisStatus = .failed
+                entry.analysisFailureReason = "Organizing was interrupted several times. Tap Retry to try again."
+            } else {
+                entry.analysisStatus = .pending
+            }
+        }
+        // Prompts or rules changed since these were organized: organize them
+        // again. Old results stay visible until the new ones replace them.
+        let current = extractor.analysisVersion
+        let analyzed = AnalysisStatus.analyzed.rawValue
+        let outdated = try context.fetch(FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.analysisStatusRaw == analyzed && $0.analysisVersion < current }
+        ))
+        for entry in outdated {
+            entry.analysisAttempts = 0
+            entry.analysisStatus = .pending
+        }
         try context.save()
 
         let referenced = Set(try context.fetch(FetchDescriptor<Entry>()).map(\.audioFileName))
@@ -106,8 +148,9 @@ public final class Journal {
 
     // MARK: Processing
 
-    /// Transcribes every waiting entry, oldest first. Safe to call often;
-    /// only one pass runs at a time.
+    /// Transcribes, then organizes, every waiting entry, oldest first.
+    /// Transcription goes first so a new recording isn't stuck behind a
+    /// backlog of organizing. Safe to call often; only one pass runs at a time.
     public func processPending() async {
         guard !isProcessing else { return }
         isProcessing = true
@@ -117,10 +160,18 @@ public final class Journal {
             onProcessingFinished?()
         }
 
-        var triedThisPass = Set<UUID>()
-        while let entry = nextWaitingEntry(excluding: triedThisPass) {
-            triedThisPass.insert(entry.id)
-            await transcribe(entry)
+        var transcribedThisPass = Set<UUID>()
+        var analyzedThisPass = Set<UUID>()
+        while true {
+            if let entry = nextWaitingEntry(excluding: transcribedThisPass) {
+                transcribedThisPass.insert(entry.id)
+                await transcribe(entry)
+            } else if let entry = nextEntryToAnalyze(excluding: analyzedThisPass) {
+                analyzedThisPass.insert(entry.id)
+                guard await analyze(entry) else { break }
+            } else {
+                break
+            }
         }
     }
 
@@ -132,12 +183,110 @@ public final class Journal {
             entry.transcript = text
             entry.failureReason = nil
             entry.status = .transcribed
+            entry.resetAnalysis()
         } catch {
             entry.transcriptionAttempts += 1
             entry.failureReason = error.localizedDescription
             entry.status = .failed
         }
         try? context.save()
+    }
+
+    /// Organizes one entry. Returns false when the pass should stop because
+    /// the model is unavailable or busy; the entry then waits, without using
+    /// up an attempt.
+    private func analyze(_ entry: Entry) async -> Bool {
+        if case .unavailable(let reason) = extractor.availability() {
+            markWaitingForModel(reason)
+            return false
+        }
+        guard let transcript = entry.transcript else { return true }
+
+        entry.analysisStatus = .analyzing
+        try? context.save()
+        let analyzer = EntryAnalyzer(extractor: extractor)
+        do {
+            let result = try await analyzer.analyze(transcript, existingThemes: existingThemeNames(excluding: entry.id))
+            // The entry may have been deleted or re-transcribed meanwhile.
+            guard !entry.isDeleted, entry.modelContext != nil, entry.transcript == transcript else { return true }
+            entry.passages = result.passages
+            entry.themes = result.themes
+            entry.declinedSectionCount = result.declinedSections
+            entry.analysisVersion = extractor.analysisVersion
+            entry.analyzedAt = .now
+            entry.analysisFailureReason = nil
+            entry.analysisStatus = .analyzed
+            try? context.save()
+            return true
+        } catch let error as ExtractionError {
+            guard !entry.isDeleted, entry.modelContext != nil else { return true }
+            switch error {
+            case .modelUnavailable(let reason):
+                entry.analysisStatus = .waitingForModel
+                entry.analysisFailureReason = reason
+            case .busy:
+                entry.analysisStatus = .pending
+            case .declined, .sectionTooLong:
+                // The analyzer handles these per section; reaching here is unexpected.
+                recordAnalysisFailure(entry, error)
+            }
+            try? context.save()
+            return error != .busy && !(error.isModelUnavailable)
+        } catch {
+            guard !entry.isDeleted, entry.modelContext != nil else { return true }
+            recordAnalysisFailure(entry, error)
+            try? context.save()
+            return true
+        }
+    }
+
+    private func recordAnalysisFailure(_ entry: Entry, _ error: any Error) {
+        entry.analysisAttempts += 1
+        entry.analysisFailureReason = error.localizedDescription
+        entry.analysisStatus = .failed
+    }
+
+    private func markWaitingForModel(_ reason: String) {
+        var excluded = Set<UUID>()
+        while let entry = nextEntryToAnalyze(excluding: excluded) {
+            excluded.insert(entry.id)
+            entry.analysisStatus = .waitingForModel
+            entry.analysisFailureReason = reason
+        }
+        try? context.save()
+    }
+
+    /// Themes used so far, most frequent first, so new entries reuse names.
+    func existingThemeNames(excluding id: UUID) -> [String] {
+        let analyzed = AnalysisStatus.analyzed.rawValue
+        let entries = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.analysisStatusRaw == analyzed }))) ?? []
+        var counts: [String: Int] = [:]
+        for entry in entries where entry.id != id {
+            for theme in entry.themes { counts[theme.name, default: 0] += 1 }
+        }
+        return counts
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(Self.existingThemeLimit)
+            .map(\.key)
+    }
+
+    private func nextEntryToAnalyze(excluding tried: Set<UUID>) -> Entry? {
+        let transcribed = EntryStatus.transcribed.rawValue
+        let pending = AnalysisStatus.pending.rawValue
+        let waiting = AnalysisStatus.waitingForModel.rawValue
+        let failed = AnalysisStatus.failed.rawValue
+        let limit = Self.maxAutomaticAttempts
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate {
+                $0.statusRaw == transcribed && (
+                    $0.analysisStatusRaw == pending || $0.analysisStatusRaw == waiting
+                        || ($0.analysisStatusRaw == failed && $0.analysisAttempts < limit)
+                )
+            },
+            sortBy: [SortDescriptor(\.createdAt)]
+        )
+        let candidates = (try? context.fetch(descriptor)) ?? []
+        return candidates.first { !tried.contains($0.id) }
     }
 
     private func nextWaitingEntry(excluding tried: Set<UUID>) -> Entry? {
@@ -157,5 +306,10 @@ public final class Journal {
     private func entries(withStatus status: EntryStatus) throws -> [Entry] {
         let raw = status.rawValue
         return try context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.statusRaw == raw }))
+    }
+
+    private func entries(withAnalysisStatus status: AnalysisStatus) throws -> [Entry] {
+        let raw = status.rawValue
+        return try context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.analysisStatusRaw == raw }))
     }
 }

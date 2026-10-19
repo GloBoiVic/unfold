@@ -8,6 +8,9 @@ enum Theme {
     static let accent = Color.accentColor
     static let recording = Color(light: 0xC07A34, dark: 0xD9A060)
     static let secondaryText = Color.secondary
+    /// Soft marker for labeled quotes and theme chips.
+    static let highlight = Color(light: 0xD8C7A0, dark: 0x6E6248)
+    static let chip = Color(light: 0xEAE4D8, dark: 0x2A302D)
 }
 
 extension Color {
@@ -65,4 +68,38 @@ extension EntryStatus {
     }
 
     var isProblem: Bool { self == .failed || self == .interrupted }
+}
+
+extension AnalysisStatus {
+    var label: String {
+        switch self {
+        case .pending, .analyzing: "Organizing on this iPhone…"
+        case .analyzed: "Organized"
+        case .failed: "Couldn't organize"
+        case .waitingForModel: "Waiting for on-device AI"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .pending, .analyzing: "sparkles"
+        case .analyzed: "checkmark.circle"
+        case .failed: "exclamationmark.circle"
+        case .waitingForModel: "clock"
+        }
+    }
+
+    var isWorking: Bool { self == .pending || self == .analyzing }
+}
+
+extension PassageKind {
+    /// Section headings on the entry page, in the order they are shown.
+    var heading: String {
+        switch self {
+        case .observation: "Observations"
+        case .intention: "Intentions"
+        case .commitment: "Commitments"
+        case .reportedAction: "Reported actions"
+        }
+    }
 }
