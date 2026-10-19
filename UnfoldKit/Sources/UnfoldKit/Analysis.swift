@@ -185,6 +185,9 @@ nonisolated public enum Verification: Sendable, Equatable {
     case confirmed
     /// With the model's answer, for the evaluation's trace.
     case rejected(String)
+    /// A proposed plan the checker read as already done. Tense is easy to
+    /// misread ("I'm sanding the hull on Saturday"), so the analyzer breaks the tie.
+    case thoughtAlreadyDone
     case skipped
 }
 

@@ -90,6 +90,22 @@ struct QuoteValidationTests {
         #expect(fake.verifications.first?.context.contains("about the boiler") == true)
     }
 
+    @Test("A plan the checker reads as already done is kept unless the actions pass also called it done")
+    func planTenseTieBreak() async throws {
+        let text = "I'm sanding the hull this Saturday. I booked the ferry for May."
+        let fake = FakeExtractor { _ in
+            candidates(
+                CandidatePassage(quote: "I'm sanding the hull this Saturday", kind: .commitment),
+                CandidatePassage(quote: "I booked the ferry for May", kind: .commitment),
+                CandidatePassage(quote: "I booked the ferry", kind: .reportedAction)
+            )
+        }
+        fake.onVerify = { $0.proposedKind == .reportedAction ? .confirmed : .thoughtAlreadyDone }
+        let result = try await analyze(text, extractor: fake)
+        #expect(result.passages.map(\.kind) == [.commitment, .reportedAction])
+        #expect(result.passages.map(\.quote) == ["I'm sanding the hull this Saturday", "I booked the ferry"])
+    }
+
     @Test("An observation on the same words as a proposed plan or action is left unlabeled")
     func ambiguousObservationDropped() async throws {
         let fake = FakeExtractor { _ in

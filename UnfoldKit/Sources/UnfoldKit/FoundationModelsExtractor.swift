@@ -98,6 +98,9 @@ public struct FoundationModelsExtractor: PassageExtracting {
         guard verifies else { return .skipped }
         do {
             let verdict = try await respond(Prompts.verification, Prompts.verify(request), Verdict.self).kind
+            if request.proposedKind != .reportedAction, verdict == .purposefulActionDone {
+                return .thoughtAlreadyDone
+            }
             let agrees = switch request.proposedKind {
             case .reportedAction: verdict == .purposefulActionDone
             case .intention, .commitment: verdict == .ownPlanForLater

@@ -125,6 +125,9 @@ public struct EntryAnalyzer {
         let proposedPlansAndActions = candidates.passages
             .filter { $0.kind != .observation }
             .compactMap { Self.locate($0.quote, in: section, locator: locator) }
+        let proposedActions = candidates.passages
+            .filter { $0.kind == .reportedAction }
+            .compactMap { Self.locate($0.quote, in: section, locator: locator) }
 
         for candidate in candidates.passages {
             let label = "\(candidate.kind.rawValue) [\(candidate.subject.rawValue), \(candidate.reality.rawValue)] \"\(candidate.quote)\""
@@ -144,8 +147,17 @@ public struct EntryAnalyzer {
             if candidate.kind != .observation {
                 let context = Self.context(around: range, sentences: sentences, locator: locator)
                 let verdict = try await verify(VerificationRequest(quote: quote, proposedKind: candidate.kind, context: context))
-                if case .rejected(let answer) = verdict {
+                switch verdict {
+                case .rejected(let answer):
                     trace?("drop, verification said \(answer): \(label)"); continue
+                case .thoughtAlreadyDone:
+                    // Two of three questions say it is still to come unless
+                    // the actions pass also proposed these words as done.
+                    if proposedActions.contains(where: { $0.overlapLength(with: range) > 0 }) {
+                        trace?("drop, verification and actions pass say done: \(label)"); continue
+                    }
+                case .confirmed, .skipped:
+                    break
                 }
             }
             trace?("keep: \(label)")
