@@ -17,6 +17,7 @@ let package = Package(
         .testTarget(
             name: "UnfoldKitTests",
             dependencies: ["UnfoldKit"],
+            resources: [.copy("Fixtures/TestJournal.json")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
     ]
