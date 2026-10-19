@@ -51,7 +51,7 @@ xcrun simctl launch "Unfold iPhone" io.github.globoivic.unfold
 xcrun simctl io "Unfold iPhone" screenshot /tmp/unfold.png
 ```
 
-Use it to check screens, layout and dark mode before a PR. Recording uses the Mac's microphone, and the on-device model depends on the Mac's Apple Intelligence, so speech and model behavior still need the iPhone.
+Use it to check screens, layout and dark mode before a PR. The simulator can't transcribe (Apple ships no speech model there; entries fail with "language isn't supported"). The on-device language model does run there, via the Mac's Apple Intelligence. To see organized entries, put a fictional transcript into an entry in the simulator app's SwiftData store (`xcrun simctl get_app_container "Unfold iPhone" io.github.globoivic.unfold data`), set it to transcribed with analysis pending, and relaunch. Speech, speed and real recordings still need the iPhone.
 
 ## Code conventions
 
