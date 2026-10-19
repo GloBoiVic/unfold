@@ -16,19 +16,18 @@ struct RecordView: View {
                 Spacer()
 
                 Text(headline)
-                    .font(.system(.title2, design: .serif))
-                    .foregroundStyle(.primary)
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
                     .contentTransition(.opacity)
                     .animation(.easeInOut, value: headline)
 
                 Text(controller.isActive ? recorder.elapsed.clockString : " ")
-                    .font(.system(.title3, design: .monospaced))
+                    .font(.system(.title3, design: .rounded).monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
 
                 RecordButton(
                     isActive: controller.isActive,
-                    isPaused: recorder.state != .recording,
-                    level: recorder.level
+                    isBreathing: recorder.state == .recording
                 ) {
                     if controller.isActive {
                         controller.stop()
@@ -37,9 +36,15 @@ struct RecordView: View {
                     }
                 }
 
-                pauseButton
-                    .opacity(controller.isActive ? 1 : 0)
-                    .disabled(!controller.isActive)
+                ZStack {
+                    Text("Say anything. Nothing here is judged.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                        .opacity(controller.isActive ? 0 : 1)
+                    pauseButton
+                        .opacity(controller.isActive ? 1 : 0)
+                        .disabled(!controller.isActive)
+                }
 
                 Spacer()
 
@@ -68,6 +73,7 @@ struct RecordView: View {
                 systemImage: recorder.state == .recording ? "pause.fill" : "play.fill"
             )
             .font(.callout.weight(.medium))
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .background(Theme.surface, in: Capsule())
@@ -90,45 +96,57 @@ struct RecordView: View {
         } else if let message = controller.errorMessage {
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(Theme.recording)
+                .foregroundStyle(Theme.attention)
                 .multilineTextAlignment(.center)
         } else {
-            Label("Recorded and transcribed on this iPhone", systemImage: "lock")
+            Label("Stays on this iPhone", systemImage: "lock")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }
     }
 }
 
+/// Peach button inside two soft rings. While recording, the rings breathe
+/// slowly instead of jumping with the voice level, so the screen stays calm.
 private struct RecordButton: View {
     let isActive: Bool
-    let isPaused: Bool
-    let level: Double
+    let isBreathing: Bool
     let action: () -> Void
+
+    @State private var inhale = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(Theme.recording.opacity(isActive && !isPaused ? 0.18 : 0))
-                    .frame(width: 210, height: 210)
-                    .scaleEffect(0.75 + 0.25 * level)
-                    .animation(.easeOut(duration: 0.12), value: level)
-
+                    .fill(Theme.wash)
+                    .frame(width: 228, height: 228)
+                    .scaleEffect(isBreathing && inhale ? 1.0 : 0.9)
                 Circle()
-                    .fill(isActive ? Theme.recording : Theme.accent)
-                    .frame(width: 132, height: 132)
-                    .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
-
+                    .fill(Theme.halo)
+                    .frame(width: 184, height: 184)
+                    .scaleEffect(isBreathing && inhale ? 1.0 : 0.94)
+                Circle()
+                    .fill(Theme.peach)
+                    .frame(width: 136, height: 136)
                 Image(systemName: isActive ? "stop.fill" : "mic.fill")
                     .font(.system(size: 40, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onPeach)
             }
-            .frame(width: 220, height: 220)
+            .frame(width: 236, height: 236)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isActive ? "Stop and save recording" : "Start recording")
-        .sensoryFeedback(.impact(weight: .medium), trigger: isActive)
+        .sensoryFeedback(.impact(weight: .light), trigger: isActive)
+        .onChange(of: isBreathing, initial: true) { _, breathing in
+            guard !reduceMotion else { return }
+            if breathing {
+                withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { inhale = true }
+            } else {
+                withAnimation(.easeInOut(duration: 0.6)) { inhale = false }
+            }
+        }
     }
 }

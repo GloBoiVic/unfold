@@ -64,7 +64,7 @@ struct DeviceCheckView: View {
         HStack(alignment: .firstTextBaseline) {
             if let ok {
                 Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .foregroundStyle(ok ? .green : Theme.recording)
+                    .foregroundStyle(ok ? .green : Theme.attention)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
