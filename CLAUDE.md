@@ -39,6 +39,20 @@ xcodebuild -project Unfold.xcodeproj -scheme Unfold -destination 'generic/platfo
 
 Only the coordinator session installs builds on the product owner's iPhone.
 
+### Simulator
+
+Use the one shared simulator, **"Unfold iPhone"** (iPhone 18 Pro Max, iOS 27.0). Don't create or boot other simulators: each one costs a lot of CPU.
+
+```sh
+xcrun simctl boot "Unfold iPhone"   # ignore "already booted"
+xcodebuild -project Unfold.xcodeproj -scheme Unfold -destination 'platform=iOS Simulator,name=Unfold iPhone' -derivedDataPath /tmp/unfold-dd build
+xcrun simctl install "Unfold iPhone" /tmp/unfold-dd/Build/Products/Debug-iphonesimulator/Unfold.app
+xcrun simctl launch "Unfold iPhone" io.github.globoivic.unfold
+xcrun simctl io "Unfold iPhone" screenshot /tmp/unfold.png
+```
+
+Use it to check screens, layout and dark mode before a PR. Recording uses the Mac's microphone, and the on-device model depends on the Mac's Apple Intelligence, so speech and model behavior still need the iPhone.
+
 ## Code conventions
 
 - Swift 6, iOS 26 minimum, built and tested with Xcode 27. Types default to the main actor.
