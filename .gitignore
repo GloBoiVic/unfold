@@ -4,5 +4,3 @@ DerivedData/
 .build/
 .swiftpm/
 *.xcresult
-# Reference screenshots of other apps stay local
-/IMG_*.PNG

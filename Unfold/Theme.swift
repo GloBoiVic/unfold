@@ -12,7 +12,13 @@ enum Theme {
 
 extension Color {
     init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { traits in
+        self.init(uiColor: UIColor(dynamicProvider: Self.provider(light: light, dark: dark)))
+    }
+
+    /// SwiftUI resolves colors on a background render thread during animations,
+    /// so this closure must not be tied to the main actor.
+    nonisolated private static func provider(light: UInt32, dark: UInt32) -> @Sendable (UITraitCollection) -> UIColor {
+        { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(
                 red: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -20,7 +26,7 @@ extension Color {
                 blue: CGFloat(hex & 0xFF) / 255,
                 alpha: 1
             )
-        })
+        }
     }
 }
 
