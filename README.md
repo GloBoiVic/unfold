@@ -1,0 +1,24 @@
+# Unfold
+
+A private voice journal for iPhone. Capture freely. Organize automatically. Reflect when you choose.
+
+Everything runs on the device: recording, transcription and (later) analysis. No accounts, no servers, no cloud AI.
+
+## Layout
+
+- `Unfold/` – the iPhone app (SwiftUI screens, recorder, player)
+- `UnfoldKit/` – logic and storage as a Swift package, tested on the Mac
+- `scripts/test.sh` – privacy check plus logic tests
+
+## Requirements
+
+Xcode 27, iOS 26 or later. AI features need an Apple Intelligence iPhone.
+
+## Test
+
+```sh
+./scripts/test.sh
+UNFOLD_SPEECH_TESTS=1 ./scripts/test.sh   # also runs Apple's speech model on fictional audio
+```
+
+All test data is fictional.
