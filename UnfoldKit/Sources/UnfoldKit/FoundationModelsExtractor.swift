@@ -109,21 +109,6 @@ public struct FoundationModelsExtractor: PassageExtracting {
         }
     }
 
-    public func matchTheme(_ request: ThemeMatchRequest) async throws -> String? {
-        guard !request.existing.isEmpty else { return nil }
-        // "None" comes first: the model leans toward the first choice, and
-        // not merging is the safe mistake.
-        let none = "none of these"
-        let schema = GenerationSchema(type: String.self, description: "The existing theme that is the same subject", anyOf: [none] + request.existing)
-        do {
-            let session = LanguageModelSession(model: model, instructions: Prompts.themeMatch)
-            let answer = try await session.respond(to: Prompts.themeMatch(request), schema: schema, options: Self.options).content.value(String.self)
-            return answer == none ? nil : answer
-        } catch {
-            throw Self.translate(error)
-        }
-    }
-
     /// A fresh session per request, so one answer can't sway the next.
     private func respond<Output: Generable>(_ instructions: String, _ prompt: String, _ type: Output.Type) async throws -> Output {
         let session = LanguageModelSession(model: model, instructions: instructions)
@@ -230,23 +215,6 @@ enum Prompts {
     /// Names used as examples above. The model sometimes copies one; such a
     /// theme is kept only if the section really mentions it.
     static let exampleThemes = ["brother Sam", "neighbour Alys", "kitchen renovation", "piano", "cycling", "garden", "travel"]
-
-    static let themeMatch = """
-    A personal journal tags entries with themes. Decide whether a new theme is the same subject as one \
-    of the journal's existing themes, so the journal uses one name for it. The same subject means the same \
-    person, the same project or activity, or the same area of life, even if worded differently \
-    ("the allotment" and "growing vegetables"). Related but different subjects are not the same \
-    ("brother Sam" and "family" are different). When unsure, answer none of these.
-    """
-
-    static func themeMatch(_ request: ThemeMatchRequest) -> String {
-        """
-        Existing themes: \(request.existing.joined(separator: "; "))
-
-        New theme: \(request.name)
-        Shown by: "\(request.quote)"
-        """
-    }
 
     static func section(_ request: SectionRequest) -> String {
         var parts: [String] = []
@@ -384,12 +352,13 @@ nonisolated struct ThemesWithSummaryOutput {
 // leaving a passage unlabeled is the safe mistake.
 @Generable
 nonisolated enum VerdictKind {
-    case notReal, someoneElses, routineOrIncidental, feelingOrFact, ownPlanForLater, purposefulActionDone
+    case tooVague, notReal, someoneElses, routineOrIncidental, feelingOrFact, ownPlanForLater, purposefulActionDone
 }
 
 @Generable
 nonisolated struct Verdict {
     @Guide(description: """
+    tooVague: the phrase alone doesn't say what was done or planned ("I'll do it", "that's the plan"). \
     notReal: imagined or hypothetical, a past habit ("I used to"), a joke, or something that did not happen. \
     someoneElses: another person did it, said it or plans it. \
     routineOrIncidental: waking, sleeping, eating, commuting, saying a word, looking at something, a passing remark. \

@@ -2,7 +2,7 @@
 
 A private voice journal for iPhone. Capture freely. Organize automatically. Reflect when you choose.
 
-Everything runs on the device: recording, transcription and (later) analysis. No accounts, no servers, no cloud AI.
+Everything runs on the device: recording, transcription and organizing (Apple's on-device language model). No accounts, no servers, no cloud AI.
 
 ## Layout
 
@@ -19,6 +19,9 @@ Xcode 27, iOS 26 or later. AI features need an Apple Intelligence iPhone.
 ```sh
 ./scripts/test.sh
 UNFOLD_SPEECH_TESTS=1 ./scripts/test.sh   # also runs Apple's speech model on fictional audio
+UNFOLD_MODEL_EVAL=1 ./scripts/test.sh     # also measures the on-device model against the fictional test journal (about 10 minutes)
 ```
+
+The evaluation needs Apple Intelligence turned on for this Mac. Add `UNFOLD_EVAL_REPORT=/path/report.md` to save a per-entry report.
 
 All test data is fictional.

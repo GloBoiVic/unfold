@@ -188,19 +188,6 @@ nonisolated public enum Verification: Sendable, Equatable {
     case skipped
 }
 
-/// Asks whether a new theme name is the same subject as an existing one.
-nonisolated public struct ThemeMatchRequest: Sendable, Equatable {
-    public var name: String
-    public var quote: String
-    public var existing: [String]
-
-    public init(name: String, quote: String, existing: [String]) {
-        self.name = name
-        self.quote = quote
-        self.existing = existing
-    }
-}
-
 /// Errors an extractor reports in terms the pipeline can act on.
 nonisolated public enum ExtractionError: LocalizedError, Equatable {
     /// The model's safety guardrails declined this text. Retrying won't help.
@@ -238,6 +225,4 @@ public protocol PassageExtracting {
     func extract(_ request: SectionRequest) async throws -> SectionCandidates
     /// Whether the model, asked narrowly, still agrees with the label.
     func verify(_ request: VerificationRequest) async throws -> Verification
-    /// An existing theme name that is the same subject, or nil.
-    func matchTheme(_ request: ThemeMatchRequest) async throws -> String?
 }

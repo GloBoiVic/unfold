@@ -27,7 +27,6 @@ final class FakeExtractor: PassageExtracting {
     /// Called for every section; return candidates or throw.
     var onExtract: (SectionRequest) throws -> SectionCandidates = { _ in SectionCandidates() }
     var onVerify: (VerificationRequest) throws -> Verification = { _ in .confirmed }
-    var onMatchTheme: (ThemeMatchRequest) throws -> String? = { _ in nil }
     private(set) var requests: [SectionRequest] = []
     private(set) var verifications: [VerificationRequest] = []
 
@@ -48,10 +47,6 @@ final class FakeExtractor: PassageExtracting {
     func verify(_ request: VerificationRequest) async throws -> Verification {
         verifications.append(request)
         return try onVerify(request)
-    }
-
-    func matchTheme(_ request: ThemeMatchRequest) async throws -> String? {
-        try onMatchTheme(request)
     }
 }
 

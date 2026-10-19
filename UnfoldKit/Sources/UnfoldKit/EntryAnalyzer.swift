@@ -157,12 +157,8 @@ public struct EntryAnalyzer {
             let known = state.existingThemes + state.themes.map(\.theme.name)
             guard let range = Self.locate(candidate.quote, in: section, locator: locator),
                   let quote = locator.substring(range),
-                  var name = ThemeNames.resolve(candidate.name, existing: known)
+                  let name = ThemeNames.resolve(candidate.name, existing: known)
             else { continue }
-            if !known.contains(name), let match = try await matchTheme(name, quote: quote, existing: known) {
-                trace?("theme merged: \(name) -> \(match)")
-                name = match
-            }
             if let index = state.themes.firstIndex(where: { ThemeNames.key($0.theme.name) == ThemeNames.key(name) }) {
                 state.themes[index].mentions += 1
             } else {
@@ -183,19 +179,6 @@ public struct EntryAnalyzer {
             trace?("verification declined: \(request.quote)")
             return .skipped
         }
-    }
-
-    /// Only an answer that names one of the existing themes is accepted.
-    private func matchTheme(_ name: String, quote: String, existing: [String]) async throws -> String? {
-        guard !existing.isEmpty else { return nil }
-        let answer: String?
-        do {
-            answer = try await extractor.matchTheme(ThemeMatchRequest(name: name, quote: quote, existing: existing))
-        } catch let error as ExtractionError where error == .declined || error == .sectionTooLong {
-            return nil
-        }
-        guard let answer else { return nil }
-        return existing.first { ThemeNames.key($0) == ThemeNames.key(answer) }
     }
 
     // MARK: Validation rules

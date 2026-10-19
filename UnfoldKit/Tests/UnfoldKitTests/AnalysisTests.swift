@@ -268,20 +268,11 @@ struct ThemeTests {
         #expect(result.themes.first?.quote == "planted the tulips")
     }
 
-    @Test("Existing themes are offered to the model, and a matching answer reuses the name")
-    func matchAgainstExisting() async throws {
-        let fake = FakeExtractor { _ in SectionCandidates(themes: [CandidateTheme(name: "allotment", quote: "the allotment")]) }
-        fake.onMatchTheme = { request in request.existing.contains("Growing vegetables") ? "growing vegetables" : nil }
-        let result = try await analyze("Spent the evening at the allotment.", existingThemes: ["Growing vegetables", "Work"], extractor: fake)
-        #expect(fake.requests.first?.existingThemes == ["Growing vegetables", "Work"])
-        #expect(result.themes.map(\.name) == ["Growing vegetables"])
-    }
-
-    @Test("A theme match that isn't one of the existing names is ignored")
-    func inventedMatchIgnored() async throws {
-        let fake = FakeExtractor { _ in SectionCandidates(themes: [CandidateTheme(name: "allotment", quote: "the allotment")]) }
-        fake.onMatchTheme = { _ in "Gardening adventures" }
-        let result = try await analyze("Spent the evening at the allotment.", existingThemes: ["Work"], extractor: fake)
+    @Test("Existing themes are offered to the model, and a reworded one reuses the existing name")
+    func reuseExisting() async throws {
+        let fake = FakeExtractor { _ in SectionCandidates(themes: [CandidateTheme(name: "the allotment", quote: "the allotment")]) }
+        let result = try await analyze("Spent the evening at the allotment.", existingThemes: ["Allotment", "Work"], extractor: fake)
+        #expect(fake.requests.first?.existingThemes == ["Allotment", "Work"])
         #expect(result.themes.map(\.name) == ["Allotment"])
     }
 
