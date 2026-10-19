@@ -19,17 +19,52 @@ final class FakeTranscriber: Transcribing {
     }
 }
 
+/// Stands in for the on-device model. Each test scripts what it "finds".
+final class FakeExtractor: PassageExtracting {
+    var analysisVersion = 1
+    var sectionTokenBudget = 400
+    var modelAvailability: ModelAvailability = .available
+    /// Called for every section; return candidates or throw.
+    var onExtract: (SectionRequest) throws -> SectionCandidates = { _ in SectionCandidates() }
+    var onVerify: (VerificationRequest) throws -> Verification = { _ in .confirmed }
+    private(set) var requests: [SectionRequest] = []
+    private(set) var verifications: [VerificationRequest] = []
+
+    init(_ onExtract: @escaping (SectionRequest) throws -> SectionCandidates = { _ in SectionCandidates() }) {
+        self.onExtract = onExtract
+    }
+
+    func availability() -> ModelAvailability { modelAvailability }
+
+    /// One token per word keeps sectioning easy to reason about in tests.
+    func tokenCount(for text: String) async -> Int { QuoteLocator.wordCount(text) }
+
+    func extract(_ request: SectionRequest) async throws -> SectionCandidates {
+        requests.append(request)
+        return try onExtract(request)
+    }
+
+    func verify(_ request: VerificationRequest) async throws -> Verification {
+        verifications.append(request)
+        return try onVerify(request)
+    }
+}
+
 struct TestFailure: LocalizedError {
     var errorDescription: String? { "Simulated failure" }
 }
 
 /// A fresh journal with an in-memory database and a temporary audio folder.
-func makeJournal(transcriber: FakeTranscriber = FakeTranscriber()) throws -> (Journal, FakeTranscriber) {
-    let container = try Persistence.makeContainer(inMemory: true)
+func makeJournal(
+    transcriber: FakeTranscriber = FakeTranscriber(),
+    extractor: FakeExtractor = FakeExtractor(),
+    container: ModelContainer? = nil
+) throws -> (Journal, FakeTranscriber) {
+    let container = try container ?? Persistence.makeContainer(inMemory: true)
     let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("UnfoldTests-\(UUID().uuidString)", isDirectory: true)
     let audio = try AudioStore(directory: folder)
-    let journal = Journal(container: container, audio: audio, transcriber: transcriber)
+    let journal = Journal(container: container, audio: audio, transcriber: transcriber, extractor: extractor)
     return (journal, transcriber)
 }
 
@@ -56,4 +91,12 @@ func writeAudio(seconds: Double, to url: URL) throws {
 /// Simulates a recording that was cut off before the file was finalized.
 func writeCorruptAudio(to url: URL) throws {
     try Data(repeating: 0x2A, count: 2_048).write(to: url)
+}
+
+/// A saved entry with audio on disk, ready for the pipeline.
+func makeSavedEntry(in journal: Journal, at date: Date = .now) throws -> Entry {
+    let entry = try journal.beginEntry(at: date)
+    try writeAudio(seconds: 2, to: journal.audio.url(for: entry.audioFileName))
+    try journal.finishEntry(entry, duration: 2)
+    return entry
 }
