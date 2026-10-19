@@ -58,19 +58,15 @@ struct OrganizedSection: View {
         ForEach(PassageKind.allCases, id: \.self) { kind in
             let group = entry.passages.filter { $0.kind == kind }
             if !group.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(kind.heading)
-                        .font(.footnote.weight(.semibold))
-                        .textCase(.uppercase)
+                        .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                     ForEach(group) { passage in
                         Text("\u{201C}\(passage.quote)\u{201D}")
-                            .font(.system(.callout, design: .serif))
+                            .font(.callout)
+                            .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 12)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Theme.highlight).frame(width: 3)
-                            }
                     }
                 }
             }
@@ -91,7 +87,45 @@ struct AnalysisStatusLabel: View {
             Text(status.label)
         }
         .font(.caption)
-        .foregroundStyle(status == .failed ? Theme.recording : Theme.secondaryText)
+        .foregroundStyle(status == .failed ? Theme.attention : Theme.secondaryText)
+    }
+}
+
+/// "What Unfold noticed": themes and labeled passages, below the transcript.
+/// Folding it away is remembered, so reflection stays the person's choice.
+struct NoticedCard: View {
+    let entry: Entry
+    @AppStorage("noticedCardExpanded") private var expanded = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("What Unfold noticed")
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundStyle(Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(expanded ? "Folds this section away" : "Shows what Unfold noticed")
+
+            if expanded {
+                if !entry.themes.isEmpty {
+                    ThemeChips(themes: entry.themes)
+                }
+                OrganizedSection(entry: entry)
+            }
+        }
+        .padding(18)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
     }
 }
 
@@ -109,7 +143,7 @@ struct ThemeChips: View {
                     .padding(.horizontal, compact ? 7 : 10)
                     .padding(.vertical, compact ? 3 : 5)
                     .background(Theme.chip, in: Capsule())
-                    .foregroundStyle(.primary.opacity(0.8))
+                    .foregroundStyle(Theme.ink)
             }
         }
         .accessibilityElement(children: .combine)
@@ -125,7 +159,7 @@ func highlightedTranscript(_ transcript: String, passages: [Passage]) -> Attribu
               let lower = AttributedString.Index(range.lowerBound, within: text),
               let upper = AttributedString.Index(range.upperBound, within: text)
         else { continue }
-        text[lower..<upper].backgroundColor = Theme.highlight.opacity(0.35)
+        text[lower..<upper].backgroundColor = Theme.highlight
     }
     return text
 }

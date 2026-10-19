@@ -114,6 +114,6 @@ struct StatusLabel: View {
             Text(status.label)
         }
         .font(.caption)
-        .foregroundStyle(status.isProblem ? Theme.recording : Theme.secondaryText)
+        .foregroundStyle(status.isProblem ? Theme.attention : Theme.secondaryText)
     }
 }

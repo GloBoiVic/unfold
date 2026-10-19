@@ -12,6 +12,7 @@ struct UnfoldApp: App {
     private var backgroundTask = BackgroundTime()
 
     init() {
+        Theme.styleNavigationBars()
         do {
             container = try Persistence.makeContainer()
             let journal = Journal(

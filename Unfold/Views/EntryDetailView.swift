@@ -14,7 +14,8 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.createdAt, format: .dateTime.weekday(.wide).month(.wide).day().year())
-                        .font(.system(.title3, design: .serif))
+                        .font(.system(.title2, design: .rounded, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text(entry.createdAt, format: .dateTime.hour().minute())
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
@@ -58,19 +59,16 @@ struct EntryDetailView: View {
     private var transcriptSection: some View {
         switch entry.status {
         case .transcribed:
-            if !entry.themes.isEmpty {
-                ThemeChips(themes: entry.themes)
-            }
-            OrganizedSection(entry: entry)
-                .padding(18)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            // Your words first; what Unfold noticed comes after, and can be folded away.
             Text(highlightedTranscript(entry.transcript ?? "", passages: entry.passages))
-                .font(.system(.body, design: .serif))
+                .font(.body)
+                .foregroundStyle(Theme.ink)
                 .lineSpacing(5)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+            NoticedCard(entry: entry)
         case .failed:
             VStack(alignment: .leading, spacing: 12) {
                 StatusLabel(status: entry.status)
@@ -109,9 +107,9 @@ struct PlayerView: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.title3)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.ink)
                         .frame(width: 48, height: 48)
-                        .background(Theme.accent, in: Circle())
+                        .background(Theme.wash, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(disabled)
@@ -122,6 +120,7 @@ struct PlayerView: View {
                         value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
                         in: 0...max(player.duration, 0.1)
                     )
+                    .tint(Theme.secondaryText)
                     HStack {
                         Text(player.currentTime.clockString)
                         Spacer()
@@ -132,7 +131,7 @@ struct PlayerView: View {
                 }
             }
             .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
         }
     }
 }
