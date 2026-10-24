@@ -14,5 +14,6 @@ struct RootView: View {
                 JournalView()
             }
         }
+        .tint(Theme.accent)
     }
 }

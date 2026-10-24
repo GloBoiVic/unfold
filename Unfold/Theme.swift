@@ -8,7 +8,9 @@ enum Theme {
     static let surface = Color(light: 0xFFFFFF, dark: 0x16282F)
     static let ink = Color(light: 0x15303A, dark: 0xE6F0EE)
     static let secondaryText = Color(light: 0x4F6A73, dark: 0x9DB4B9)
-    static let accent = Color.accentColor
+    /// Defined here rather than read from the asset catalog: `Color.accentColor`
+    /// resolved to system blue at runtime even with the asset in place.
+    static let accent = Color(light: 0x15303A, dark: 0x9FD3C7)
     /// The record button, the warmest thing on screen.
     static let peach = Color(light: 0xF4A48C, dark: 0xF2A08A)
     /// Text and icons on peach.
