@@ -8,6 +8,7 @@ struct EntryDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player = PlayerController()
     @State private var confirmingDelete = false
+    @State private var confirmingRetranscribe = false
 
     var body: some View {
         ScrollView {
@@ -34,6 +35,11 @@ struct EntryDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if entry.status == .transcribed, !entry.hasWordTimings, entry.retranscription == nil {
+                        Button("Re-transcribe", systemImage: "waveform") {
+                            confirmingRetranscribe = true
+                        }
+                    }
                     Button("Delete Entry", systemImage: "trash", role: .destructive) {
                         confirmingDelete = true
                     }
@@ -51,6 +57,13 @@ struct EntryDetailView: View {
         } message: {
             Text("This can't be undone.")
         }
+        .confirmationDialog("Re-transcribe this entry?", isPresented: $confirmingRetranscribe, titleVisibility: .visible) {
+            Button("Re-transcribe") {
+                Task { await journal.retranscribe(entry) }
+            }
+        } message: {
+            Text("Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. The entry is then organized again.")
+        }
         .onAppear { player.load(journal.audio.url(for: entry.audioFileName)) }
         .onDisappear { player.stop() }
     }
@@ -59,12 +72,11 @@ struct EntryDetailView: View {
     private var transcriptSection: some View {
         switch entry.status {
         case .transcribed:
+            if let retranscription = entry.retranscription {
+                RetranscriptionNote(entry: entry, status: retranscription)
+            }
             // Your words first; what Unfold noticed comes after, and can be folded away.
-            Text(highlightedTranscript(entry.transcript ?? "", passages: entry.passages))
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .lineSpacing(5)
-                .textSelection(.enabled)
+            transcript
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
@@ -87,6 +99,59 @@ struct EntryDetailView: View {
             }
         case .recording, .saved, .transcribing:
             StatusLabel(status: entry.status)
+        }
+    }
+
+    @ViewBuilder
+    private var transcript: some View {
+        let timeline = entry.wordTimeline
+        if timeline.isEmpty {
+            Text(highlightedTranscript(entry.transcript ?? "", passages: entry.passages))
+                .font(.body)
+                .foregroundStyle(Theme.ink)
+                .lineSpacing(5)
+                .textSelection(.enabled)
+        } else {
+            FollowAlongTranscript(
+                transcript: entry.transcript ?? "",
+                passages: entry.passages,
+                timeline: timeline,
+                player: player,
+                disabled: recording.isActive
+            )
+        }
+    }
+}
+
+/// Re-transcribing in progress or failed. The current transcript stays below
+/// either way, so the person never loses their words.
+struct RetranscriptionNote: View {
+    let entry: Entry
+    let status: RetranscriptionStatus
+    @Environment(Journal.self) private var journal
+
+    var body: some View {
+        switch status {
+        case .requested, .running:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text("Re-transcribing on this iPhone…")
+            }
+            .font(.caption)
+            .foregroundStyle(Theme.secondaryText)
+        case .failed:
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Couldn't re-transcribe", systemImage: "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(Theme.attention)
+                Text([entry.retranscriptionFailureReason, "Your transcript wasn't changed."]
+                    .compactMap(\.self).joined(separator: " "))
+                    .font(.callout)
+                Button("Try Again") {
+                    Task { await journal.retranscribe(entry) }
+                }
+                .buttonStyle(.bordered)
+            }
         }
     }
 }

@@ -87,6 +87,18 @@ public final class Journal {
         await processPending()
     }
 
+    /// Re-runs the speech model on a transcribed entry's saved audio to add
+    /// word timings. The transcript is replaced only when the new one is ready.
+    /// Also the manual retry when an earlier re-transcription failed.
+    public func retranscribe(_ entry: Entry) async {
+        guard entry.status == .transcribed, entry.retranscription != .running else { return }
+        entry.retranscription = .requested
+        entry.retranscriptionAttempts = 0
+        entry.retranscriptionFailureReason = nil
+        try? context.save()
+        await processPending()
+    }
+
     /// Whether any entry is waiting for the on-device model to become available.
     public var hasEntriesWaitingForModel: Bool {
         let waiting = AnalysisStatus.waitingForModel.rawValue
@@ -120,6 +132,16 @@ public final class Journal {
                 entry.status = .saved
             }
         }
+        let running = RetranscriptionStatus.running.rawValue
+        for entry in try context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.retranscriptionRaw == running })) {
+            entry.retranscriptionAttempts += 1
+            if entry.retranscriptionAttempts >= Self.maxAutomaticAttempts {
+                entry.retranscription = .failed
+                entry.retranscriptionFailureReason = "Re-transcribing was interrupted several times."
+            } else {
+                entry.retranscription = .requested
+            }
+        }
         for entry in try entries(withAnalysisStatus: .analyzing) {
             entry.analysisAttempts += 1
             if entry.analysisAttempts >= Self.maxAutomaticAttempts {
@@ -148,9 +170,9 @@ public final class Journal {
 
     // MARK: Processing
 
-    /// Transcribes, then organizes, every waiting entry, oldest first.
-    /// Transcription goes first so a new recording isn't stuck behind a
-    /// backlog of organizing. Safe to call often; only one pass runs at a time.
+    /// Transcribes, then re-transcribes on request, then organizes every
+    /// waiting entry, oldest first. Transcription goes first so a new recording
+    /// isn't stuck behind a backlog. Safe to call often; only one pass runs at a time.
     public func processPending() async {
         guard !isProcessing else { return }
         isProcessing = true
@@ -166,6 +188,9 @@ public final class Journal {
             if let entry = nextWaitingEntry(excluding: transcribedThisPass) {
                 transcribedThisPass.insert(entry.id)
                 await transcribe(entry)
+            } else if let entry = nextEntryToRetranscribe(excluding: transcribedThisPass) {
+                transcribedThisPass.insert(entry.id)
+                await retranscribeNow(entry)
             } else if let entry = nextEntryToAnalyze(excluding: analyzedThisPass) {
                 analyzedThisPass.insert(entry.id)
                 guard await analyze(entry) else { break }
@@ -179,15 +204,36 @@ public final class Journal {
         entry.status = .transcribing
         try? context.save()
         do {
-            let text = try await transcriber.transcribe(fileURL: audio.url(for: entry.audioFileName))
-            entry.transcript = text
+            let result = try await transcriber.transcribe(fileURL: audio.url(for: entry.audioFileName))
+            entry.replaceTranscript(with: result)
             entry.failureReason = nil
             entry.status = .transcribed
-            entry.resetAnalysis()
         } catch {
             entry.transcriptionAttempts += 1
             entry.failureReason = error.localizedDescription
             entry.status = .failed
+        }
+        try? context.save()
+    }
+
+    /// The entry stays transcribed throughout, so its current text and
+    /// organizing stay visible. Text, timings and the reset of organizing
+    /// are saved together, so a crash leaves either the old or the new transcript.
+    private func retranscribeNow(_ entry: Entry) async {
+        entry.retranscription = .running
+        try? context.save()
+        do {
+            let result = try await transcriber.transcribe(fileURL: audio.url(for: entry.audioFileName))
+            guard !entry.isDeleted, entry.modelContext != nil else { return }
+            entry.replaceTranscript(with: result)
+            entry.retranscription = nil
+            entry.retranscriptionAttempts = 0
+            entry.retranscriptionFailureReason = nil
+        } catch {
+            guard !entry.isDeleted, entry.modelContext != nil else { return }
+            entry.retranscriptionAttempts += 1
+            entry.retranscriptionFailureReason = error.localizedDescription
+            entry.retranscription = .failed
         }
         try? context.save()
     }
@@ -281,6 +327,24 @@ public final class Journal {
                 $0.statusRaw == transcribed && (
                     $0.analysisStatusRaw == pending || $0.analysisStatusRaw == waiting
                         || ($0.analysisStatusRaw == failed && $0.analysisAttempts < limit)
+                )
+            },
+            sortBy: [SortDescriptor(\.createdAt)]
+        )
+        let candidates = (try? context.fetch(descriptor)) ?? []
+        return candidates.first { !tried.contains($0.id) }
+    }
+
+    private func nextEntryToRetranscribe(excluding tried: Set<UUID>) -> Entry? {
+        let transcribed = EntryStatus.transcribed.rawValue
+        let requested = RetranscriptionStatus.requested.rawValue
+        let failed = RetranscriptionStatus.failed.rawValue
+        let limit = Self.maxAutomaticAttempts
+        let descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate {
+                $0.statusRaw == transcribed && (
+                    $0.retranscriptionRaw == requested
+                        || ($0.retranscriptionRaw == failed && $0.retranscriptionAttempts < limit)
                 )
             },
             sortBy: [SortDescriptor(\.createdAt)]
