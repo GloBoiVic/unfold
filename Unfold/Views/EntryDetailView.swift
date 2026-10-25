@@ -10,6 +10,8 @@ struct EntryDetailView: View {
     @State private var confirmingDelete = false
     @State private var confirmingRetranscribe = false
     @State private var inlinePlayerVisible = true
+    /// Each visit opens on the transcript, the record; the summary is one tap away.
+    @State private var page = EntryPage.transcript
 
     var body: some View {
         ScrollView {
@@ -70,7 +72,7 @@ struct EntryDetailView: View {
                 Task { await journal.retranscribe(entry) }
             }
         } message: {
-            Text("Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. The entry is then organized again.")
+            Text("Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. The entry is then summarized and organized again.")
         }
         .onAppear { player.load(journal.audio.url(for: entry.audioFileName)) }
         .onDisappear { player.stop() }
@@ -83,11 +85,21 @@ struct EntryDetailView: View {
             if let retranscription = entry.retranscription {
                 RetranscriptionNote(entry: entry, status: retranscription)
             }
+            Picker("Show", selection: $page) {
+                ForEach(EntryPage.allCases, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.segmented)
             // Your words first; what Unfold noticed comes after, and can be folded away.
-            transcript
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+            // Playback carries on while the summary shows; switching back finds the word being spoken.
+            Group {
+                switch page {
+                case .transcript: transcript
+                case .summary: SummaryView(entry: entry)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
             NoticedCard(entry: entry)
         case .failed:
             VStack(alignment: .leading, spacing: 12) {
@@ -128,6 +140,93 @@ struct EntryDetailView: View {
                 disabled: recording.isActive
             )
         }
+    }
+}
+
+enum EntryPage: CaseIterable {
+    case transcript, summary
+
+    var title: String {
+        switch self {
+        case .transcript: "Transcript"
+        case .summary: "Summary"
+        }
+    }
+}
+
+/// The on-device model's few sentences, always marked as written by it.
+/// The transcript stays the record and is never changed.
+struct SummaryView: View {
+    let entry: Entry
+    @Environment(Journal.self) private var journal
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Written by on-device AI", systemImage: "apple.intelligence")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+
+            switch entry.summaryStatus {
+            case .pending, .summarizing:
+                if let summary = entry.summary {
+                    // Being written again after an update; show the earlier one meanwhile.
+                    SummaryStatusLabel(status: entry.summaryStatus)
+                    summaryText(summary)
+                } else {
+                    SummaryStatusLabel(status: entry.summaryStatus)
+                }
+            case .waitingForModel:
+                VStack(alignment: .leading, spacing: 6) {
+                    SummaryStatusLabel(status: entry.summaryStatus)
+                    if let reason = entry.summaryFailureReason {
+                        Text(reason).font(.callout).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            case .failed:
+                VStack(alignment: .leading, spacing: 12) {
+                    SummaryStatusLabel(status: entry.summaryStatus)
+                    if let reason = entry.summaryFailureReason {
+                        Text(reason).font(.callout)
+                    }
+                    Button("Retry Summary") {
+                        Task { await journal.retrySummary(entry) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            case .summarized:
+                summaryText(entry.summary ?? "")
+                if entry.summaryIsPartial {
+                    Label("Apple's on-device model declined part of this entry, so the summary may leave some of it out.", systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+        }
+    }
+
+    private func summaryText(_ text: String) -> some View {
+        Text(text)
+            .font(.body)
+            .foregroundStyle(Theme.ink)
+            .lineSpacing(5)
+            .textSelection(.enabled)
+    }
+}
+
+struct SummaryStatusLabel: View {
+    let status: SummaryStatus
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if status.isWorking {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: status.symbol)
+            }
+            Text(status.label)
+        }
+        .font(.caption)
+        .foregroundStyle(status == .failed ? Theme.attention : Theme.secondaryText)
     }
 }
 

@@ -85,6 +85,18 @@ public enum Sectioning {
         return sections
     }
 
+    /// The section's sentences split into two runs, or none if it has only one sentence.
+    static func halves(of section: Section, sentences: [Sentence]) -> [Section] {
+        let inside = sentences.filter { $0.range.location >= section.range.location && $0.range.end <= section.range.end }
+        guard inside.count >= 2 else { return [] }
+        let middle = inside.count / 2
+        func span(_ part: ArraySlice<Sentence>) -> Section {
+            let first = part.first!.range, last = part.last!.range
+            return Section(range: QuoteRange(location: first.location, length: last.end - first.location))
+        }
+        return [span(inside[..<middle]), span(inside[middle...])]
+    }
+
     private static func trim(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
         var lower = range.lowerBound, upper = range.upperBound
         while lower < upper, text[lower].isWhitespace { lower = text.index(after: lower) }
