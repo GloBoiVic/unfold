@@ -5,7 +5,7 @@ import UnfoldKit
 /// Every recording, newest first, grouped by day.
 struct JournalView: View {
     @Query(sort: \Entry.createdAt, order: .reverse) private var entries: [Entry]
-    @State private var showingDeviceCheck = false
+    @State private var showingSettings = false
 
     var body: some View {
         NavigationStack {
@@ -42,15 +42,15 @@ struct JournalView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showingDeviceCheck = true
+                        showingSettings = true
                     } label: {
-                        Image(systemName: "checkmark.shield")
+                        Image(systemName: "gearshape")
                     }
-                    .accessibilityLabel("On-device check")
+                    .accessibilityLabel("Settings")
                 }
             }
-            .sheet(isPresented: $showingDeviceCheck) {
-                DeviceCheckView()
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
             }
         }
     }

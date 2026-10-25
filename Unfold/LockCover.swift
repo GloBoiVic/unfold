@@ -29,6 +29,9 @@ final class LockCover {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = host
             window.windowLevel = .alert + 1
+            window.overrideUserInterfaceStyle = AppearanceMode(
+                stored: UserDefaults.standard.string(forKey: AppearanceMode.storageKey) ?? ""
+            ).interfaceStyle
             self.window = window
         }
         window?.isHidden = false

@@ -176,7 +176,7 @@ public final class AppLock {
     // MARK: First-open offer
 
     /// Shows the offer once, the first time Unfold opens, if the iPhone can do it.
-    /// If it can't, the offer waits; the shield screen explains why.
+    /// If it can't, the offer waits; the Settings screen explains why.
     public func offerIfNeeded() {
         guard !defaults.bool(forKey: Self.offerSeenKey), !isEnabled, isAvailable else { return }
         defaults.set(true, forKey: Self.offerSeenKey)

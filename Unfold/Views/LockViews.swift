@@ -89,7 +89,7 @@ struct FaceIDOfferView: View {
                         .padding(.vertical, 8)
                 }
 
-                Text("Change this later with the Journal tab's shield.")
+                Text("Change this later in Settings.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
