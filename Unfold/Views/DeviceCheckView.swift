@@ -36,11 +36,11 @@ struct DeviceCheckView: View {
                     row("Speech transcription", speechStatus, ok: speechReady)
                     row("On-device language model", modelAvailabilityText, ok: modelAvailable)
                 } footer: {
-                    Text("Both run entirely on this iPhone. Unfold contains no code that sends your recordings or text anywhere.")
+                    Text("Both run on this iPhone. Nothing is sent anywhere.")
                 }
 
                 Section {
-                    Button(modelTestRunning ? "Running…" : "Run on-device model test") {
+                    Button(modelTestRunning ? "Running…" : "Test on-device model") {
                         Task { await runModelTest() }
                     }
                     .disabled(!modelAvailable || modelTestRunning)
@@ -50,13 +50,13 @@ struct DeviceCheckView: View {
                             .textSelection(.enabled)
                     }
                 } footer: {
-                    Text("Sends one fictional sentence to the on-device model. Works in airplane mode.")
+                    Text("Runs one fictional sentence. Works offline.")
                 }
 
                 Section("Storage") {
                     row(
-                        "Included in iPhone backups",
-                        journal.audio.isIncludedInBackups ? "Yes (iOS default)" : "No",
+                        "Included in backups",
+                        journal.audio.isIncludedInBackups ? "Yes (default)" : "No",
                         ok: nil
                     )
                     row("iOS", UIDevice.current.systemVersion, ok: nil)
@@ -88,12 +88,12 @@ struct DeviceCheckView: View {
 
     private var lockFooter: String {
         if lock.isAvailable {
-            return "Locks when you leave Unfold. Face ID or passcode opens it. Recording keeps going."
+            return "Locks when you leave. Recording keeps going."
         }
         if lock.isEnabled {
-            return "No passcode is set, so Unfold stays open until one is."
+            return "No passcode set. Unfold stays open."
         }
-        return "No passcode is set. Add one in Settings to lock Unfold."
+        return "No passcode set. Add one in Settings."
     }
 
     private func row(_ title: String, _ value: String, ok: Bool?) -> some View {
@@ -120,11 +120,11 @@ struct DeviceCheckView: View {
         case .available:
             "Available"
         case .unavailable(.deviceNotEligible):
-            "This iPhone doesn't support Apple Intelligence."
+            "Apple Intelligence isn't supported."
         case .unavailable(.appleIntelligenceNotEnabled):
             "Turn on Apple Intelligence in Settings."
         case .unavailable(.modelNotReady):
-            "The model is still downloading. Try again later."
+            "Still downloading. Try again later."
         case .unavailable:
             "Unavailable"
         }
@@ -132,7 +132,7 @@ struct DeviceCheckView: View {
 
     private func checkSpeech() async {
         guard let locale = await SpeechAnalyzerTranscriber.supportedLocale() else {
-            speechStatus = "This language isn't supported."
+            speechStatus = "Language not supported."
             speechReady = false
             return
         }
@@ -142,7 +142,7 @@ struct DeviceCheckView: View {
             speechStatus = "Ready (\(language))"
             speechReady = true
         case .supported, .downloading:
-            speechStatus = "Supported (\(language)). The model downloads once on first use."
+            speechStatus = "Supported (\(language)). Downloads on first use."
             speechReady = true
         default:
             speechStatus = "Not supported (\(language))"

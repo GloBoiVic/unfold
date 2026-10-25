@@ -20,14 +20,9 @@ struct LockScreenView: View {
                     .background(Theme.halo, in: Circle())
                     .accessibilityHidden(true)
 
-                VStack(spacing: 8) {
-                    Text("Your journal is locked.")
-                        .font(.system(.title2, design: .rounded, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text("Only you can open it.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+                Text("Your journal is locked.")
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
 
                 Button {
                     Task { await lock.unlock() }

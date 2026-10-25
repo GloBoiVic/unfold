@@ -143,7 +143,7 @@ public final class AppLock {
         case .success, .unavailable:
             isLocked = false
         case .failed:
-            message = "That didn't work. Try again when you're ready."
+            message = "That didn't work. Try again."
         case .cancelled:
             break
         }
