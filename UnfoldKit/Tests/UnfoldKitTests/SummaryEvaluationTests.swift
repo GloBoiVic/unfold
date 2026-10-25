@@ -33,13 +33,13 @@ struct SummaryEvaluationTests {
         var thirdPerson = 0, failures = 0, dropped = 0, overLength = 0
         let started = Date.now
 
-        for entry in journal.entries where only?.contains(entry.id) ?? true {
-            let words = QuoteLocator.wordCount(entry.transcript)
+        for (id, transcript) in Self.cases(journal) where only?.contains(id) ?? true {
+            let words = QuoteLocator.wordCount(transcript)
             let target = EntrySummarizer.sentenceTarget(forWords: words)
             let entryStart = Date.now
-            report += "\n## \(entry.id) (\(words) words, target \(target.lowerBound)-\(target.upperBound) sentences)\n\n"
+            report += "\n## \(id) (\(words) words, target \(target.lowerBound)-\(target.upperBound) sentences)\n\n"
             do {
-                let result = try await summarizer.summarize(entry.transcript)
+                let result = try await summarizer.summarize(transcript)
                 let seconds = Date.now.timeIntervalSince(entryStart)
                 let count = Sectioning.sentenceRanges(in: result.text).count
                 if count > target.upperBound { overLength += 1 }
@@ -62,6 +62,42 @@ struct SummaryEvaluationTests {
         }
         #expect(failures == 0)
         #expect(thirdPerson == 0)
+    }
+}
+
+extension SummaryEvaluationTests {
+    /// Every test-journal entry, plus the long ones rewritten to look like
+    /// real speech, and one very long note made of three of them.
+    static func cases(_ journal: TestJournalFile) -> [(String, String)] {
+        let entries = journal.entries.map { ($0.id, $0.transcript) }
+        let long = journal.entries.filter { QuoteLocator.wordCount($0.transcript) > 600 }
+        let speechLike = long.map { ("\($0.id)-speech", Self.speechLike($0.transcript)) }
+        let marathon = ("e07+e18+e32-speech", Self.speechLike(["e07", "e18", "e32"].compactMap { journal.entry($0)?.transcript }.joined(separator: " ")))
+        let runOn = long.map { ("\($0.id)-runon", Self.speechLike($0.transcript, keepEvery: 0)) }
+        return entries + speechLike + runOn + [marathon]
+    }
+
+    /// Fictional text made to look like a raw speech transcript: most full
+    /// stops become commas or "and", a few fillers, names left as written.
+    /// `keepEvery` keeps one full stop in so many; 0 keeps none.
+    static func speechLike(_ text: String, keepEvery: Int = 5) -> String {
+        var result = ""
+        var stops = 0
+        let fillers = ["um", "like", "you know", "I mean", "so yeah"]
+        for character in text {
+            if character == "." {
+                stops += 1
+                switch stops % 5 {
+                case 0 where keepEvery > 0 && stops % keepEvery == 0: result += "."
+                case 0, 1: result += ", and"
+                case 2: result += ", \(fillers[stops % fillers.count]),"
+                default: result += ","
+                }
+            } else {
+                result.append(character)
+            }
+        }
+        return result
     }
 }
 

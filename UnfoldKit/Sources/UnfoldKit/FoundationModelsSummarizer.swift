@@ -5,7 +5,7 @@ import FoundationModels
 /// system model on this device; there is no cloud model and no fallback.
 /// `EntrySummarizer` checks what this returns before it is kept.
 public struct FoundationModelsSummarizer: Summarizing {
-    public let summaryVersion = 1
+    public let summaryVersion = 2
     let model: SystemLanguageModel
 
     /// Same model and guardrails as organizing: summarizing a person's own
@@ -58,7 +58,9 @@ enum SummaryPrompts {
 
     static func prompt(_ request: SummaryRequest) -> String {
         let most = request.sentences.upperBound
-        let length = "at most \(spelled(most)) short \(most == 1 ? "sentence" : "sentences"), about \(most * 15) words in all"
+        let sentences = "short \(most == 1 ? "sentence" : "sentences"), about \(most * 15) words in all"
+        // A part asks for an exact count, so each part of a long note gets its share.
+        let length = request.sentences.count == 1 ? "\(spelled(most)) \(sentences)" : "at most \(spelled(most)) \(sentences)"
         return switch request.kind {
         case .entry:
             "Summarize this entry in \(length).\n\nEntry:\n\(request.text)"
@@ -69,7 +71,7 @@ enum SummaryPrompts {
         }
     }
 
-    private static let numbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"]
+    private static let numbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 
     private static func spelled(_ number: Int) -> String {
         numbers.indices.contains(number) ? numbers[number] : "\(number)"

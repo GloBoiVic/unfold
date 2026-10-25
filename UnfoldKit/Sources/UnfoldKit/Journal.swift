@@ -304,6 +304,7 @@ public final class Journal {
             guard !entry.isDeleted, entry.modelContext != nil, entry.transcript == transcript else { return true }
             entry.summary = result.text
             entry.summaryIsPartial = result.isPartial
+            entry.summaryStats = result.stats
             entry.summaryVersion = summarizer.summaryVersion
             entry.summaryFailureReason = nil
             entry.summaryStatus = .summarized
@@ -409,6 +410,19 @@ public final class Journal {
             entry.analysisFailureReason = reason
         }
         try? context.save()
+    }
+
+    /// The most recently recorded entries with a summary, newest first, for
+    /// the on-device check. Only their counts are shown, never their text.
+    public func recentSummaryStats(limit: Int = 5) -> [(date: Date, stats: SummaryStats)] {
+        let summarized = SummaryStatus.summarized.rawValue
+        var descriptor = FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.summaryStatusRaw == summarized },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = limit * 2
+        let entries = (try? context.fetch(descriptor)) ?? []
+        return entries.compactMap { entry in entry.summaryStats.map { (entry.createdAt, $0) } }.prefix(limit).map(\.self)
     }
 
     /// Themes used so far, most frequent first, so new entries reuse names.

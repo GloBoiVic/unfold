@@ -85,6 +85,26 @@ public enum Sectioning {
         return sections
     }
 
+    /// Consecutive runs of about equal tokens, at most `count` of them (fewer
+    /// when there aren't enough sentences).
+    public static func evenSections(of sentences: [Sentence], count: Int) -> [Section] {
+        guard !sentences.isEmpty, count > 0 else { return [] }
+        let total = sentences.reduce(0) { $0 + $1.tokens }
+        var sections: [Section] = []
+        var start = 0
+        var used = 0
+        for index in sentences.indices {
+            used += sentences[index].tokens
+            let isLast = index == sentences.count - 1
+            let reachedShare = sections.count < count - 1 && used * count >= total * (sections.count + 1)
+            guard isLast || reachedShare else { continue }
+            let first = sentences[start].range, last = sentences[index].range
+            sections.append(Section(range: QuoteRange(location: first.location, length: last.end - first.location)))
+            start = index + 1
+        }
+        return sections
+    }
+
     /// The section's sentences split into two runs, or none if it has only one sentence.
     static func halves(of section: Section, sentences: [Sentence]) -> [Section] {
         let inside = sentences.filter { $0.range.location >= section.range.location && $0.range.end <= section.range.end }

@@ -71,6 +71,8 @@ public final class Entry {
     public var summaryVersion: Int = 0
     /// Part of the entry was declined by the model and isn't in the summary.
     public var summaryIsPartial: Bool = false
+    /// Counts from writing the summary (no text), for the on-device check.
+    public var summaryStats: SummaryStats?
 
     public var status: EntryStatus {
         get { EntryStatus(rawValue: statusRaw) ?? .saved }
@@ -119,6 +121,7 @@ public final class Entry {
         summaryAttempts = 0
         summaryFailureReason = nil
         summaryIsPartial = false
+        summaryStats = nil
     }
 
     /// Clears results so the entry is organized again from its transcript.

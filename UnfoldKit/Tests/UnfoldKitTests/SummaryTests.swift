@@ -30,6 +30,8 @@ struct SummaryPipelineTests {
         #expect(entry.summary == "I repainted the garden gate.")
         #expect(entry.summaryVersion == 3)
         #expect(!entry.summaryIsPartial)
+        #expect(entry.summaryStats?.kept == 1)
+        #expect(journal.recentSummaryStats().map(\.stats) == [entry.summaryStats])
         #expect(entry.transcript == fictionalTranscript)
         #expect(summarizer.requests.map(\.kind) == [.entry])
     }
@@ -262,6 +264,7 @@ struct SummaryRecoveryTests {
         await journal.retranscribe(entry)
         #expect(entry.transcript == newText)
         #expect(entry.summary == nil)
+        #expect(entry.summaryStats == nil)
         #expect(entry.summaryStatus == .waitingForModel)
         #expect(entry.summaryAttempts == 0)
 
@@ -296,6 +299,49 @@ enum PreSummarySchema {
         var retranscriptionRaw: String?
         var retranscriptionAttempts: Int = 0
         var retranscriptionFailureReason: String?
+
+        init(id: UUID, transcript: String) {
+            self.id = id
+            createdAt = Date(timeIntervalSince1970: 1_760_000_000)
+            audioFileName = "old.m4a"
+            duration = 12
+            self.transcript = transcript
+            statusRaw = EntryStatus.transcribed.rawValue
+            transcriptionAttempts = 0
+        }
+    }
+}
+
+/// The entry model from the first build with summaries, before their counts.
+enum PreSummaryStatsSchema {
+    @Model
+    final class Entry {
+        @Attribute(.unique) var id: UUID
+        var createdAt: Date
+        var audioFileName: String
+        var duration: TimeInterval
+        var transcript: String?
+        var statusRaw: String
+        var failureReason: String?
+        var transcriptionAttempts: Int
+        var analysisStatusRaw: String = AnalysisStatus.pending.rawValue
+        var analysisAttempts: Int = 0
+        var analysisFailureReason: String?
+        var analysisVersion: Int = 0
+        var analyzedAt: Date?
+        var passages: [Passage] = []
+        var themes: [EntryTheme] = []
+        var declinedSectionCount: Int = 0
+        @Attribute(.externalStorage) var wordTimingsData: Data?
+        var retranscriptionRaw: String?
+        var retranscriptionAttempts: Int = 0
+        var retranscriptionFailureReason: String?
+        var summary: String?
+        var summaryStatusRaw: String = SummaryStatus.pending.rawValue
+        var summaryAttempts: Int = 0
+        var summaryFailureReason: String?
+        var summaryVersion: Int = 0
+        var summaryIsPartial: Bool = false
 
         init(id: UUID, transcript: String) {
             self.id = id
@@ -362,12 +408,15 @@ struct EntrySummarizerTests {
         (1...sentences).map { "Sentence \($0) is about the boat and the yard today." }.joined(separator: " ")
     }
 
-    @Test("Longer entries get a few more sentences, never more than six")
+    @Test("Summaries grow about a sentence per minute and a half of talking, up to ten")
     func lengthGrows() {
         #expect(EntrySummarizer.sentenceTarget(forWords: 90) == 2...3)
-        #expect(EntrySummarizer.sentenceTarget(forWords: 400) == 3...4)
-        #expect(EntrySummarizer.sentenceTarget(forWords: 1_200) == 5...6)
-        #expect(EntrySummarizer.sentenceTarget(forWords: 9_000) == 5...6)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 400) == 2...3)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 600) == 3...4)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 750) == 4...5)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 1_800) == 8...9)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 2_250) == 9...10)
+        #expect(EntrySummarizer.sentenceTarget(forWords: 9_000) == 9...10)
     }
 
     @Test("A normal entry takes one request for the whole transcript")
@@ -381,30 +430,64 @@ struct EntrySummarizerTests {
         #expect(!result.isPartial)
     }
 
-    @Test("A long entry is noted part by part, in order, so every part is covered")
+    @Test("A long entry is summarized in equal parts, one short paragraph each, in order")
     func longEntryInParts() async throws {
         let fake = FakeSummarizer()
-        let transcript = longTranscript(sentences: 60)
+        let transcript = longTranscript(sentences: 90)
         let result = try await EntrySummarizer(summarizer: fake).summarize(transcript)
 
         let parts = fake.requests.filter { $0.kind == .part }
         #expect(parts.count == 3)
         #expect(!fake.requests.contains { $0.kind == .entry || $0.kind == .combine })
         #expect(parts.map(\.text).joined(separator: " ") == transcript)
-        #expect(parts.allSatisfy { $0.sentences == 1...2 })
+        // Five sentences shared out, earlier parts first.
+        #expect(parts.map(\.sentences) == [2...2, 2...2, 1...1])
         // The fake notes each part with its first sentence.
         let firsts = parts.map { String($0.text.prefix { $0 != "." }) + "." }
-        #expect(result.text == firsts.joined(separator: " "))
-        #expect(firsts.last != firsts.first)
+        #expect(result.text == firsts.joined(separator: "\n\n"))
+        #expect(firsts == ["Sentence 1 is about the boat and the yard today.", "Sentence 31 is about the boat and the yard today.", "Sentence 61 is about the boat and the yard today."])
+        #expect(result.stats.parts == 3)
+        #expect(result.stats.target == 5)
+    }
+
+    @Test("A run-on transcript with no full stops is still split into equal parts")
+    func runOnSplitsEvenly() async throws {
+        let fake = FakeSummarizer()
+        fake.onSummarize = { _ in "I talked about the boat." }
+        let transcript = (1...900).map { "word\($0)" }.joined(separator: " ")
+        let result = try await EntrySummarizer(summarizer: fake).summarize(transcript)
+
+        let sizes = fake.requests.map { QuoteLocator.wordCount($0.text) }
+        #expect(sizes.count == 3)
+        #expect(sizes.reduce(0, +) == 900)
+        #expect(sizes.allSatisfy { abs($0 - 300) <= 30 })
+        #expect(result.text.components(separatedBy: "\n\n").count == 3)
+    }
+
+    @Test("Counts say how many sentences were written, kept, dropped and cut, without any text")
+    func statsCounted() async throws {
+        let fake = FakeSummarizer()
+        fake.onSummarize = { _ in "I repainted the garden gate. It seems the hedge bothers me. I talked to Marcus. I'll ask Ana. Ana has a hedge." }
+        let result = try await EntrySummarizer(summarizer: fake).summarize(fictionalTranscript)
+
+        #expect(result.text == "I repainted the garden gate. I'll ask Ana. Ana has a hedge.")
+        #expect(result.stats.parts == 1)
+        #expect(result.stats.written == 5)
+        #expect(result.stats.kept == 3)
+        #expect(result.stats.droppedForWording == 1)
+        #expect(result.stats.droppedForNames == 1)
+        #expect(result.stats.cutForLength == 0)
+        #expect(result.stats.words == QuoteLocator.wordCount(fictionalTranscript))
     }
 
     @Test("A transcript longer than the model's room is split even when it is short in words")
     func overBudget() async throws {
         let fake = FakeSummarizer()
         fake.sectionTokenBudget = 50
-        _ = try await EntrySummarizer(summarizer: fake).summarize(longTranscript(sentences: 12))
+        let result = try await EntrySummarizer(summarizer: fake).summarize(longTranscript(sentences: 12))
         #expect(fake.requests.allSatisfy { $0.kind == .part })
-        #expect(fake.requests.count >= 3)
+        #expect(fake.requests.count == 3)
+        #expect(result.stats.parts == 3)
     }
 
     @Test("Notes are combined only when they won't fit the summary's length")
@@ -418,8 +501,9 @@ struct EntrySummarizerTests {
 
         #expect(fake.requests.filter { $0.kind == .part }.count > 6)
         #expect(fake.requests.last?.kind == .combine)
-        #expect(fake.requests.last?.sentences == 5...6)
+        #expect(fake.requests.last?.sentences == 3...4)
         #expect(result.text == "I worked on the boat and the yard.")
+        #expect(result.stats.combined)
     }
 
     @Test("A part the model declines is left out, the rest is kept, and the summary says it is partial")
@@ -434,7 +518,8 @@ struct EntrySummarizerTests {
         #expect(result.isPartial)
         #expect(!result.text.contains("Sentence 25 "))
         #expect(result.text.hasPrefix("Sentence 1 is"))
-        #expect(result.text.hasSuffix("Sentence 43 is about the boat and the yard today."))
+        #expect(result.text.hasSuffix("Sentence 31 is about the boat and the yard today."))
+        #expect(result.stats.declinedParts == 1)
     }
 
     @Test("A whole entry the model declines is retried in halves before giving up")
@@ -455,6 +540,25 @@ struct EntrySummarizerTests {
         fake.onSummarize = { _ in "I repainted the garden gate. I'll ask Marcus about the hedge." }
         let result = try await EntrySummarizer(summarizer: fake).summarize(fictionalTranscript)
         #expect(result.text == "I repainted the garden gate.")
+    }
+
+    @Test("A name spelled a little differently from the speech transcript is kept")
+    func nameSpellingTolerance() {
+        let said = "pria came by with the plan and Tom liked it"
+        #expect(EntrySummarizer.faithful("Priya came by with the plan.", to: said, maxSentences: 2) == "Priya came by with the plan.")
+        #expect(EntrySummarizer.faithful("Then Marcus came by.", to: said, maxSentences: 2) == nil)
+        #expect(EntrySummarizer.isOneEditAway("priya", "pria"))
+        #expect(!EntrySummarizer.isOneEditAway("marcus", "maria"))
+    }
+
+    @Test("Plain report words are kept; only interpretation, judgment and advice are checked")
+    func plainWordsKept() {
+        let said = "I told Jo about the flat and we picked a date."
+        let kept = EntrySummarizer.faithful(
+            "Jo suggested a date. It's likely the flat is ready. It's important to Jo. I need to pack.",
+            to: said, maxSentences: 6
+        )
+        #expect(kept == "Jo suggested a date. It's likely the flat is ready. It's important to Jo. I need to pack.")
     }
 
     @Test("Interpretive or psychological words are dropped unless the speaker used them")
@@ -485,5 +589,40 @@ struct EntrySummarizerTests {
         await #expect(throws: SummaryError.nothingFaithful) {
             try await EntrySummarizer(summarizer: fake).summarize(fictionalTranscript)
         }
+    }
+}
+
+@Suite("Migrating journals from the first summaries build")
+struct SummaryStatsMigrationTests {
+    @Test("A journal with first-version summaries opens, keeps them, and rewrites them after an update")
+    func firstVersionStoreOpens() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("UnfoldTests-\(UUID().uuidString).store")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let old = try ModelContainer(
+                for: PreSummaryStatsSchema.Entry.self,
+                configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
+            )
+            let entry = PreSummaryStatsSchema.Entry(id: UUID(), transcript: fictionalTranscript)
+            entry.summary = "A first-version summary."
+            entry.summaryStatusRaw = SummaryStatus.summarized.rawValue
+            entry.summaryVersion = 1
+            old.mainContext.insert(entry)
+            try old.mainContext.save()
+        }
+
+        let container = try Persistence.makeContainer(url: url)
+        let entry = try #require(try container.mainContext.fetch(FetchDescriptor<Entry>()).first)
+        #expect(entry.summary == "A first-version summary.")
+        #expect(entry.summaryStats == nil)
+
+        let summarizer = FakeSummarizer()
+        summarizer.summaryVersion = 2
+        let (journal, _) = try makeJournal(summarizer: summarizer, container: container)
+        try journal.recoverInterruptedWork()
+        #expect(entry.summary == "A first-version summary.")
+        await journal.processPending()
+        #expect(entry.summary == "I repainted the garden gate this morning.")
+        #expect(entry.summaryStats != nil)
     }
 }
