@@ -128,6 +128,28 @@ extension AnalysisStatus {
     var isWorking: Bool { self == .pending || self == .analyzing }
 }
 
+extension SummaryStatus {
+    var label: String {
+        switch self {
+        case .pending, .summarizing: "Summarizing on this iPhone…"
+        case .summarized: "Summarized"
+        case .failed: "Couldn't summarize"
+        case .waitingForModel: "Waiting for on-device AI"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .pending, .summarizing: "sparkles"
+        case .summarized: "checkmark.circle"
+        case .failed: "exclamationmark.circle"
+        case .waitingForModel: "clock"
+        }
+    }
+
+    var isWorking: Bool { self == .pending || self == .summarizing }
+}
+
 extension PassageKind {
     /// Section headings on the entry page, in the order they are shown.
     /// These names are Unfold's core vocabulary; keep them.

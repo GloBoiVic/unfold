@@ -103,7 +103,7 @@ public struct EntryAnalyzer {
 
         // Halve a declined or oversized section so one sensitive sentence
         // doesn't cost its neighbours. Overlapping results are de-duplicated.
-        let halves = Self.halves(of: section, sentences: sentences)
+        let halves = Sectioning.halves(of: section, sentences: sentences)
         guard depth < Self.maximumSplitDepth, halves.count == 2 else {
             state.declined += 1
             return
@@ -240,17 +240,6 @@ public struct EntryAnalyzer {
             }
         }
         return result
-    }
-
-    static func halves(of section: Section, sentences: [Sentence]) -> [Section] {
-        let inside = sentences.filter { $0.range.location >= section.range.location && $0.range.end <= section.range.end }
-        guard inside.count >= 2 else { return [] }
-        let middle = inside.count / 2
-        func span(_ part: ArraySlice<Sentence>) -> Section {
-            let first = part.first!.range, last = part.last!.range
-            return Section(range: QuoteRange(location: first.location, length: last.end - first.location))
-        }
-        return [span(inside[..<middle]), span(inside[middle...])]
     }
 
     /// The sentence holding the quote plus one on each side.

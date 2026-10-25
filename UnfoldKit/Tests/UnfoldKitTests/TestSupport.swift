@@ -58,6 +58,29 @@ final class FakeExtractor: PassageExtracting {
     }
 }
 
+/// Stands in for the on-device model's summaries. By default it echoes the
+/// first sentence of what it is given, which is always faithful.
+final class FakeSummarizer: Summarizing {
+    var summaryVersion = 1
+    var sectionTokenBudget = 400
+    var modelAvailability: ModelAvailability = .available
+    var onSummarize: (SummaryRequest) throws -> String = { request in
+        let first = Sectioning.sentenceRanges(in: request.text).first
+        return first.flatMap { QuoteLocator(request.text).substring($0) } ?? request.text
+    }
+    private(set) var requests: [SummaryRequest] = []
+
+    func availability() -> ModelAvailability { modelAvailability }
+
+    /// One token per word, like `FakeExtractor`.
+    func tokenCount(for text: String) async -> Int { QuoteLocator.wordCount(text) }
+
+    func summarize(_ request: SummaryRequest) async throws -> String {
+        requests.append(request)
+        return try onSummarize(request)
+    }
+}
+
 struct TestFailure: LocalizedError {
     var errorDescription: String? { "Simulated failure" }
 }
@@ -66,13 +89,14 @@ struct TestFailure: LocalizedError {
 func makeJournal(
     transcriber: FakeTranscriber = FakeTranscriber(),
     extractor: FakeExtractor = FakeExtractor(),
+    summarizer: FakeSummarizer = FakeSummarizer(),
     container: ModelContainer? = nil
 ) throws -> (Journal, FakeTranscriber) {
     let container = try container ?? Persistence.makeContainer(inMemory: true)
     let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("UnfoldTests-\(UUID().uuidString)", isDirectory: true)
     let audio = try AudioStore(directory: folder)
-    let journal = Journal(container: container, audio: audio, transcriber: transcriber, extractor: extractor)
+    let journal = Journal(container: container, audio: audio, transcriber: transcriber, extractor: extractor, summarizer: summarizer)
     return (journal, transcriber)
 }
 

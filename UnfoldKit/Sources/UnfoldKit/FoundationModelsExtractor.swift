@@ -30,15 +30,20 @@ public struct FoundationModelsExtractor: PassageExtracting {
     }
 
     public func availability() -> ModelAvailability {
+        Self.availability(of: model, purpose: "organize entries")
+    }
+
+    /// `purpose` finishes "so Unfold can …", for example "organize entries".
+    static func availability(of model: SystemLanguageModel, purpose: String) -> ModelAvailability {
         switch model.availability {
         case .available:
             .available
         case .unavailable(.deviceNotEligible):
-            .unavailable("This iPhone doesn't support Apple Intelligence, which Unfold uses to organize entries on device.")
+            .unavailable("This iPhone doesn't support Apple Intelligence, which Unfold uses to \(purpose) on device.")
         case .unavailable(.appleIntelligenceNotEnabled):
-            .unavailable("Turn on Apple Intelligence in Settings so Unfold can organize entries on this iPhone.")
+            .unavailable("Turn on Apple Intelligence in Settings so Unfold can \(purpose) on this iPhone.")
         case .unavailable(.modelNotReady):
-            .unavailable("Apple's on-device model is still getting ready. Unfold will organize entries when it is.")
+            .unavailable("Apple's on-device model is still getting ready. Unfold will \(purpose) when it is.")
         case .unavailable:
             .unavailable("Apple's on-device model isn't available right now.")
         }

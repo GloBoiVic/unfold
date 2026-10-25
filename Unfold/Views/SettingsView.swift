@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var speechReady: Bool?
     @State private var modelTestResult: String?
     @State private var modelTestRunning = false
+    @State private var summaryStats: [(date: Date, stats: SummaryStats)] = []
 
     private let model = SystemLanguageModel.default
 
@@ -76,6 +77,22 @@ struct SettingsView: View {
                     Text("Runs one fictional sentence. Works offline.")
                 }
 
+                Section {
+                    if summaryStats.isEmpty {
+                        Text("No summaries yet.")
+                            .foregroundStyle(Theme.secondaryText)
+                            .listRowBackground(Theme.surface)
+                    }
+                    ForEach(summaryStats.indices, id: \.self) { index in
+                        SummaryStatsRow(date: summaryStats[index].date, stats: summaryStats[index].stats)
+                            .listRowBackground(Theme.surface)
+                    }
+                } header: {
+                    Text("Summary check")
+                } footer: {
+                    Text("Counts for the five newest summaries, to explain a short one. No journal text is shown.")
+                }
+
                 Section("Storage") {
                     row(
                         "Included in backups",
@@ -97,6 +114,7 @@ struct SettingsView: View {
                 }
             }
             .task { await checkSpeech() }
+            .task { summaryStats = journal.recentSummaryStats() }
         }
     }
 
@@ -193,6 +211,24 @@ struct SettingsView: View {
             modelTestResult = "\(response.content)\n\nAnswered on device in \(String(format: "%.1f", seconds)) s."
         } catch {
             modelTestResult = "The model couldn't answer: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// How one summary was written, in counts only.
+private struct SummaryStatsRow: View {
+    let date: Date
+    let stats: SummaryStats
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
+            Group {
+                Text("\(stats.words.formatted()) words, \(stats.parts == 1 ? "1 request" : "\(stats.parts) parts"), up to \(stats.target) sentences\(stats.combined ? ", combined" : "")")
+                Text("Written \(stats.written), kept \(stats.kept). Dropped: \(stats.droppedForNames) for names, \(stats.droppedForWording) for wording, \(stats.cutForLength) over length. Declined parts: \(stats.declinedParts). \(String(format: "%.1f", stats.seconds)) s.")
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
         }
     }
 }

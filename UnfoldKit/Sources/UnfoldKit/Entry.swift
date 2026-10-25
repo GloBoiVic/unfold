@@ -59,6 +59,21 @@ public final class Entry {
     public var retranscriptionAttempts: Int = 0
     public var retranscriptionFailureReason: String?
 
+    // Summary (round 3). Optional or defaulted so existing journals migrate
+    // in place, and their entries are summarized on first launch.
+    /// A few sentences by the on-device model. The transcript is never changed.
+    public var summary: String?
+    /// Stored as text, like `statusRaw`.
+    public var summaryStatusRaw: String = SummaryStatus.pending.rawValue
+    public var summaryAttempts: Int = 0
+    public var summaryFailureReason: String?
+    /// The summarizer's `summaryVersion` that wrote `summary`.
+    public var summaryVersion: Int = 0
+    /// Part of the entry was declined by the model and isn't in the summary.
+    public var summaryIsPartial: Bool = false
+    /// Counts from writing the summary (no text), for the on-device check.
+    public var summaryStats: SummaryStats?
+
     public var status: EntryStatus {
         get { EntryStatus(rawValue: statusRaw) ?? .saved }
         set { statusRaw = newValue.rawValue }
@@ -67,6 +82,11 @@ public final class Entry {
     public var analysisStatus: AnalysisStatus {
         get { AnalysisStatus(rawValue: analysisStatusRaw) ?? .pending }
         set { analysisStatusRaw = newValue.rawValue }
+    }
+
+    public var summaryStatus: SummaryStatus {
+        get { SummaryStatus(rawValue: summaryStatusRaw) ?? .pending }
+        set { summaryStatusRaw = newValue.rawValue }
     }
 
     public var retranscription: RetranscriptionStatus? {
@@ -84,13 +104,24 @@ public final class Entry {
         return WordTimeline(words)
     }
 
-    /// Replaces the transcript and its timings together, and organizes the
-    /// entry again because old quote ranges point into the old text.
+    /// Replaces the transcript and its timings together, and organizes and
+    /// summarizes the entry again because both came from the old text.
     /// Anything else derived from the transcript should be reset here too.
     func replaceTranscript(with result: TranscriptionResult) {
         transcript = result.text
         wordTimingsData = try? JSONEncoder().encode(result.words)
         resetAnalysis()
+        resetSummary()
+    }
+
+    /// Clears the summary so it is written again from the transcript.
+    func resetSummary() {
+        summary = nil
+        summaryStatus = .pending
+        summaryAttempts = 0
+        summaryFailureReason = nil
+        summaryIsPartial = false
+        summaryStats = nil
     }
 
     /// Clears results so the entry is organized again from its transcript.

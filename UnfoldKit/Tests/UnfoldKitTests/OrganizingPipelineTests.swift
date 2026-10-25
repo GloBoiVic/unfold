@@ -170,7 +170,7 @@ struct OrganizingPipelineTests {
             try journal.delete(entry)
             return SectionCandidates(passages: [CandidatePassage(quote: "I repainted the garden gate", kind: .reportedAction)])
         }
-        let other = Journal(container: journal.container, audio: journal.audio, transcriber: FakeTranscriber(), extractor: extractor)
+        let other = Journal(container: journal.container, audio: journal.audio, transcriber: FakeTranscriber(), extractor: extractor, summarizer: FakeSummarizer())
 
         await other.processPending()
         #expect(try journal.context.fetchCount(FetchDescriptor<Entry>()) == 0)
