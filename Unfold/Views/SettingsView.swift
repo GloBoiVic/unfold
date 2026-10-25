@@ -3,13 +3,14 @@ import Speech
 import SwiftUI
 import UnfoldKit
 
-/// Shows whether the on-device AI pieces are ready on this iPhone.
+/// Appearance, the Face ID lock, and whether the on-device AI pieces are ready on this iPhone.
 /// Uses only the on-device model (`SystemLanguageModel.default`); there is no cloud fallback.
-struct DeviceCheckView: View {
+struct SettingsView: View {
     @Environment(Journal.self) private var journal
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppLock.self) private var lock
+    @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
 
     @State private var speechStatus = "Checking…"
     @State private var speechReady: Bool?
@@ -22,8 +23,24 @@ struct DeviceCheckView: View {
         NavigationStack {
             List {
                 Section {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("System follows your iPhone.")
+                }
+
+                Section {
                     Toggle("Lock with Face ID", isOn: lockBinding)
                         .disabled(!lock.isAvailable && !lock.isEnabled)
+                        .listRowBackground(Theme.surface)
                 } header: {
                     Text("Privacy")
                 } footer: {
@@ -34,7 +51,11 @@ struct DeviceCheckView: View {
 
                 Section {
                     row("Speech transcription", speechStatus, ok: speechReady)
+                        .listRowBackground(Theme.surface)
                     row("On-device language model", modelAvailabilityText, ok: modelAvailable)
+                        .listRowBackground(Theme.surface)
+                } header: {
+                    Text("On-device check")
                 } footer: {
                     Text("Both run on this iPhone. Nothing is sent anywhere.")
                 }
@@ -44,10 +65,12 @@ struct DeviceCheckView: View {
                         Task { await runModelTest() }
                     }
                     .disabled(!modelAvailable || modelTestRunning)
+                    .listRowBackground(Theme.surface)
                     if let modelTestResult {
                         Text(modelTestResult)
                             .font(.callout)
                             .textSelection(.enabled)
+                            .listRowBackground(Theme.surface)
                     }
                 } footer: {
                     Text("Runs one fictional sentence. Works offline.")
@@ -59,10 +82,14 @@ struct DeviceCheckView: View {
                         journal.audio.isIncludedInBackups ? "Yes (default)" : "No",
                         ok: nil
                     )
+                    .listRowBackground(Theme.surface)
                     row("iOS", UIDevice.current.systemVersion, ok: nil)
+                        .listRowBackground(Theme.surface)
                 }
             }
-            .navigationTitle("On-device check")
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -93,7 +120,7 @@ struct DeviceCheckView: View {
         if lock.isEnabled {
             return "No passcode set. Unfold stays open."
         }
-        return "No passcode set. Add one in Settings."
+        return "No passcode set. Add one in the iPhone Settings app."
     }
 
     private func row(_ title: String, _ value: String, ok: Bool?) -> some View {

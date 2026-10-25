@@ -9,6 +9,7 @@ struct UnfoldApp: App {
     @State private var journal: Journal
     @State private var recording: RecordingController
     @State private var lock = AppLock()
+    @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     private let lockCover = LockCover()
     private let container: ModelContainer
     private var backgroundTask = BackgroundTime()
@@ -49,6 +50,9 @@ struct UnfoldApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: appearance, initial: true) { _, stored in
+                    AppearanceMode(stored: stored).apply()
+                }
                 // Covers the first frame; the cover window handles sheets and dialogs.
                 .overlay {
                     if lock.isCovered {
