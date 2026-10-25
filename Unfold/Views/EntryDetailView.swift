@@ -9,6 +9,7 @@ struct EntryDetailView: View {
     @State private var player = PlayerController()
     @State private var confirmingDelete = false
     @State private var confirmingRetranscribe = false
+    @State private var inlinePlayerVisible = true
 
     var body: some View {
         ScrollView {
@@ -24,11 +25,18 @@ struct EntryDetailView: View {
 
                 if entry.status != .interrupted {
                     PlayerView(player: player, disabled: recording.isActive)
+                        .onScrollVisibilityChange(threshold: 0.3) { inlinePlayerVisible = $0 }
                 }
 
                 transcriptSection
             }
             .padding(20)
+        }
+        // An inset, not an overlay, so the page can always scroll its last lines above the player.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if entry.status != .interrupted {
+                PinnedPlayer(player: player, disabled: recording.isActive, inlinePlayerVisible: inlinePlayerVisible)
+            }
         }
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
@@ -156,9 +164,36 @@ struct RetranscriptionNote: View {
     }
 }
 
+/// A compact player pinned to the bottom of the entry page, so a long entry
+/// can be paused or scrubbed while the page follows the words. It shows while
+/// playing or paused mid-entry, once the player at the top has scrolled away.
+struct PinnedPlayer: View {
+    let player: PlayerController
+    let disabled: Bool
+    let inlinePlayerVisible: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isShown: Bool {
+        !inlinePlayerVisible && player.loadError == nil && (player.isPlaying || player.currentTime > 0)
+    }
+
+    var body: some View {
+        VStack {
+            if isShown {
+                PlayerView(player: player, disabled: disabled, compact: true)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.25), value: isShown)
+    }
+}
+
 struct PlayerView: View {
     let player: PlayerController
     let disabled: Bool
+    var compact = false
 
     var body: some View {
         if let error = player.loadError {
@@ -171,21 +206,23 @@ struct PlayerView: View {
                     player.togglePlay()
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title3)
+                        .font(compact ? .body : .title3)
                         .foregroundStyle(Theme.ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: compact ? 44 : 48, height: compact ? 44 : 48)
                         .background(Theme.wash, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(disabled)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
-                VStack(spacing: 2) {
+                VStack(spacing: compact ? 0 : 2) {
                     Slider(
                         value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
                         in: 0...max(player.duration, 0.1)
                     )
                     .tint(Theme.secondaryText)
+                    .accessibilityLabel("Playback position")
+                    .accessibilityValue("\(player.currentTime.clockString) of \(player.duration.clockString)")
                     HStack {
                         Text(player.currentTime.clockString)
                         Spacer()
@@ -193,10 +230,20 @@ struct PlayerView: View {
                     }
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
                 }
             }
-            .padding(14)
+            .padding(compact ? 10 : 14)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+            .overlay {
+                // Lifts the pinned player off the page without a heavy shadow.
+                if compact {
+                    RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.wash, lineWidth: 1)
+                }
+            }
+            .shadow(color: .black.opacity(compact ? 0.08 : 0), radius: 12, y: 4)
+            // Keeps the pinned player from taking over the screen at the largest text sizes.
+            .dynamicTypeSize(compact ? ...DynamicTypeSize.accessibility2 : ...DynamicTypeSize.accessibility5)
         }
     }
 }
