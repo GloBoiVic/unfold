@@ -23,16 +23,17 @@ enum Theme {
     static let chip = wash
 
     /// One soft tint per label, behind quotes in the transcript. Ink on each
-    /// stays above 7:1 in both modes (WCAG AA asks for 4.5:1).
-    static let observationTint = Color(light: 0xCDEBE2, dark: 0x2A5750)   // sea glass
-    static let intentionTint = Color(light: 0xFAD9CB, dark: 0x6B4238)     // peach
-    static let commitmentTint = Color(light: 0xC9DCEF, dark: 0x2D4F73)    // deep sea blue
-    static let reportedActionTint = Color(light: 0xDCE2EA, dark: 0x40505C) // mist
+    /// stays above 9:1 in light and 4.8:1 in dark (WCAG AA asks for 4.5:1);
+    /// the dark tints are as strong as that allows, to stand out from the card.
+    static let observationTint = Color(light: 0xCDEBE2, dark: 0x2A7062)   // sea glass
+    static let intentionTint = Color(light: 0xFAD9CB, dark: 0x8F5442)     // peach
+    static let commitmentTint = Color(light: 0xC9DCEF, dark: 0x3A66A0)    // deep sea blue
+    static let reportedActionTint = Color(light: 0xDCE2EA, dark: 0x6A5CA6) // mist; soft lavender in dark
     /// Stronger versions of the same hues for the dot on each section heading.
     static let observationMark = Color(light: 0x2F8A76, dark: 0x5FBFA9)
     static let intentionMark = Color(light: 0xD2694A, dark: 0xF2A08A)
     static let commitmentMark = Color(light: 0x3C78B4, dark: 0x6FA6DE)
-    static let reportedActionMark = Color(light: 0x6B7F8E, dark: 0xA3B5C2)
+    static let reportedActionMark = Color(light: 0x6B7F8E, dark: 0xB3A8E6)
 
     /// Rounded navigation titles to match the headlines; body text stays SF Pro.
     static func styleNavigationBars() {
