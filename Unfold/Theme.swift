@@ -20,8 +20,19 @@ enum Theme {
     static let halo = Color(light: 0xC5E6DD, dark: 0x24444C)
     /// Problems (a failed step), muted rather than alarming.
     static let attention = Color(light: 0xA9542F, dark: 0xF4A48C)
-    static let highlight = wash
     static let chip = wash
+
+    /// One soft tint per label, behind quotes in the transcript. Ink on each
+    /// stays above 7:1 in both modes (WCAG AA asks for 4.5:1).
+    static let observationTint = Color(light: 0xCDEBE2, dark: 0x2A5750)   // sea glass
+    static let intentionTint = Color(light: 0xFAD9CB, dark: 0x6B4238)     // peach
+    static let commitmentTint = Color(light: 0xC9DCEF, dark: 0x2D4F73)    // deep sea blue
+    static let reportedActionTint = Color(light: 0xDCE2EA, dark: 0x40505C) // mist
+    /// Stronger versions of the same hues for the dot on each section heading.
+    static let observationMark = Color(light: 0x2F8A76, dark: 0x5FBFA9)
+    static let intentionMark = Color(light: 0xD2694A, dark: 0xF2A08A)
+    static let commitmentMark = Color(light: 0x3C78B4, dark: 0x6FA6DE)
+    static let reportedActionMark = Color(light: 0x6B7F8E, dark: 0xA3B5C2)
 
     /// Rounded navigation titles to match the headlines; body text stays SF Pro.
     static func styleNavigationBars() {
@@ -125,6 +136,26 @@ extension PassageKind {
         case .intention: "Intentions"
         case .commitment: "Commitments"
         case .reportedAction: "Reported actions"
+        }
+    }
+
+    /// Soft background for this label's quotes in the transcript.
+    var tint: Color {
+        switch self {
+        case .observation: Theme.observationTint
+        case .intention: Theme.intentionTint
+        case .commitment: Theme.commitmentTint
+        case .reportedAction: Theme.reportedActionTint
+        }
+    }
+
+    /// The dot on this label's section heading, the key to the tints.
+    var mark: Color {
+        switch self {
+        case .observation: Theme.observationMark
+        case .intention: Theme.intentionMark
+        case .commitment: Theme.commitmentMark
+        case .reportedAction: Theme.reportedActionMark
         }
     }
 }
