@@ -25,6 +25,8 @@ struct UnfoldApp: App {
                 extractor: FoundationModelsExtractor(),
                 summarizer: FoundationModelsSummarizer()
             )
+            // Files from a share the app quit in the middle of; nothing is sharing yet.
+            EntryExporter().removeAll()
             // Finish crash recovery before anything else touches the journal.
             try journal.recoverInterruptedWork()
             let background = backgroundTask
