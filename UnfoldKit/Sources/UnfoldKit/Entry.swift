@@ -15,6 +15,15 @@ public enum EntryStatus: String, Codable, Sendable, CaseIterable {
     case interrupted
 }
 
+/// An optional second transcription of a transcribed entry, to add word
+/// timings. The current transcript stays until a new one is ready.
+public enum RetranscriptionStatus: String, Codable, Sendable, CaseIterable {
+    case requested
+    case running
+    /// Didn't finish; `retranscriptionFailureReason` says why. The transcript is unchanged.
+    case failed
+}
+
 /// One recording. Every recording is its own entry, even several on the same day.
 @Model
 public final class Entry {
@@ -41,6 +50,15 @@ public final class Entry {
     /// Sections the on-device model declined, so the entry can say it is partial.
     public var declinedSectionCount: Int = 0
 
+    // Follow-along (round 2). Optional or defaulted so existing journals migrate in place.
+    /// Word timings for `transcript`, as JSON. Stored outside the row so the
+    /// journal list doesn't load them. Nil for entries transcribed before timings.
+    @Attribute(.externalStorage) public var wordTimingsData: Data?
+    /// Stored as text, like `statusRaw`. Nil when no re-transcription was asked for.
+    public var retranscriptionRaw: String?
+    public var retranscriptionAttempts: Int = 0
+    public var retranscriptionFailureReason: String?
+
     public var status: EntryStatus {
         get { EntryStatus(rawValue: statusRaw) ?? .saved }
         set { statusRaw = newValue.rawValue }
@@ -49,6 +67,30 @@ public final class Entry {
     public var analysisStatus: AnalysisStatus {
         get { AnalysisStatus(rawValue: analysisStatusRaw) ?? .pending }
         set { analysisStatusRaw = newValue.rawValue }
+    }
+
+    public var retranscription: RetranscriptionStatus? {
+        get { retranscriptionRaw.flatMap(RetranscriptionStatus.init(rawValue:)) }
+        set { retranscriptionRaw = newValue?.rawValue }
+    }
+
+    public var hasWordTimings: Bool { wordTimingsData != nil }
+
+    /// Decodes the stored timings. Empty when there are none or they can't be read.
+    public var wordTimeline: WordTimeline {
+        guard let data = wordTimingsData,
+              let words = try? JSONDecoder().decode([WordTiming].self, from: data)
+        else { return WordTimeline([]) }
+        return WordTimeline(words)
+    }
+
+    /// Replaces the transcript and its timings together, and organizes the
+    /// entry again because old quote ranges point into the old text.
+    /// Anything else derived from the transcript should be reset here too.
+    func replaceTranscript(with result: TranscriptionResult) {
+        transcript = result.text
+        wordTimingsData = try? JSONEncoder().encode(result.words)
+        resetAnalysis()
     }
 
     /// Clears results so the entry is organized again from its transcript.

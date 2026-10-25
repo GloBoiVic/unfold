@@ -20,8 +20,22 @@ struct SpeechIntegrationTests {
         try say.run()
         say.waitUntilExit()
 
-        let text = try await SpeechAnalyzerTranscriber().transcribe(fileURL: url).lowercased()
+        let result = try await SpeechAnalyzerTranscriber().transcribe(fileURL: url)
+        let text = result.text.lowercased()
         #expect(text.contains("harbor"))
         #expect(text.contains("boat"))
+
+        // Real word timings come back, in order, inside the recording.
+        let words = result.words.compactMap { timing in
+            timing.range.range(in: result.text).map { (String(result.text[$0]).lowercased(), timing) }
+        }
+        #expect(words.count == QuoteLocator.wordCount(result.text))
+        #expect(zip(words, words.dropFirst()).allSatisfy { $0.1.start <= $1.1.start })
+        let harbor = try #require(words.first { $0.0 == "harbor" }?.1)
+        let boat = try #require(words.first { $0.0 == "boat" }?.1)
+        #expect(harbor.start > 0 && harbor.end > harbor.start)
+        #expect(boat.start > harbor.end)
+        #expect(boat.end < 10)
+        print("Fictional speech timings:", words.map { "\($0.0) \($0.1.start)-\($0.1.end)" }.joined(separator: ", "))
     }
 }

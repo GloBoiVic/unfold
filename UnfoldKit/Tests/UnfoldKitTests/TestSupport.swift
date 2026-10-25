@@ -12,11 +12,19 @@ final class FakeTranscriber: Transcribing {
         self.results = results
     }
 
-    func transcribe(fileURL: URL) async throws -> String {
+    func transcribe(fileURL: URL) async throws -> TranscriptionResult {
         calls.append(fileURL)
         let result = results.isEmpty ? .success("Fictional transcript.") : results.removeFirst()
-        return try result.get()
+        return evenlyTimed(try result.get())
     }
+}
+
+/// Half a second per word, like a slow, steady speaker.
+func evenlyTimed(_ text: String) -> TranscriptionResult {
+    let words = QuoteLocator.words(in: text).enumerated().map { index, word in
+        WordTiming(range: QuoteRange(word.range, in: text), start: Double(index) * 0.5, end: Double(index) * 0.5 + 0.4)
+    }
+    return TranscriptionResult(text: text, words: words)
 }
 
 /// Stands in for the on-device model. Each test scripts what it "finds".

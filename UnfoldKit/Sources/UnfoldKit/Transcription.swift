@@ -2,9 +2,9 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// Turns a saved recording into text.
+/// Turns a saved recording into text, with when each word was spoken.
 public protocol Transcribing {
-    func transcribe(fileURL: URL) async throws -> String
+    func transcribe(fileURL: URL) async throws -> TranscriptionResult
 }
 
 public enum TranscriptionError: LocalizedError, Equatable {
@@ -46,11 +46,18 @@ public struct SpeechAnalyzerTranscriber: Transcribing {
         return await AssetInventory.status(forModules: [module])
     }
 
-    public func transcribe(fileURL: URL) async throws -> String {
+    public func transcribe(fileURL: URL) async throws -> TranscriptionResult {
         guard let locale = await Self.supportedLocale() else {
             throw TranscriptionError.languageNotSupported
         }
-        let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+        // The plain transcription preset, plus word timings for follow-along.
+        let preset = SpeechTranscriber.Preset.transcription
+        let transcriber = SpeechTranscriber(
+            locale: locale,
+            transcriptionOptions: preset.transcriptionOptions,
+            reportingOptions: preset.reportingOptions,
+            attributeOptions: preset.attributeOptions.union([.audioTimeRange])
+        )
         try await Self.ensureModelInstalled(for: transcriber)
 
         let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -71,10 +78,9 @@ public struct SpeechAnalyzerTranscriber: Transcribing {
             await analyzer.cancelAndFinishNow()
         }
 
-        let text = String(try await collector.value.characters)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw TranscriptionError.nothingHeard }
-        return text
+        let result = TranscriptionResult(transcribed: try await collector.value)
+        guard !result.text.isEmpty else { throw TranscriptionError.nothingHeard }
+        return result
     }
 
     /// The model is a one-time download from Apple. It contains no user data.
