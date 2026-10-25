@@ -6,7 +6,7 @@ The product owner makes product, scope and architecture decisions. Make ordinary
 
 ## Non-negotiables
 
-- **Everything stays on the device.** No network code, no accounts, no analytics, no cloud AI. `scripts/check-privacy.sh` enforces this; never weaken it.
+- **Unfold never sends anything itself; the user can choose to share an entry.** Sharing is per entry, through the iOS share sheet only. Everything else stays on the device. No network code, no accounts, no analytics, no cloud AI. `scripts/check-privacy.sh` enforces this; never weaken it.
 - **On-device model only.** Use `SystemLanguageModel.default` (Foundation Models). Never `PrivateCloudComputeLanguageModel`, never a cloud fallback.
 - **Fictional data only** in code, tests, fixtures, screenshots and PRs.
 - **No new third-party dependencies** without product owner approval.

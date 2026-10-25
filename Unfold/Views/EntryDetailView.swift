@@ -9,6 +9,7 @@ struct EntryDetailView: View {
     @State private var player = PlayerController()
     @State private var confirmingDelete = false
     @State private var confirmingRetranscribe = false
+    @State private var sharing = false
     @State private var inlinePlayerVisible = true
     /// Each visit opens on the transcript, the record; the summary is one tap away.
     @State private var page = EntryPage.transcript
@@ -43,6 +44,13 @@ struct EntryDetailView: View {
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if entry.status != .interrupted {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Share", systemImage: "square.and.arrow.up") {
+                        sharing = true
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if entry.status == .transcribed, !entry.hasWordTimings, entry.retranscription == nil {
@@ -57,6 +65,9 @@ struct EntryDetailView: View {
                     Image(systemName: "ellipsis.circle")
                 }
             }
+        }
+        .sheet(isPresented: $sharing) {
+            ShareEntryView(entry: entry)
         }
         .confirmationDialog("Delete this entry?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete Recording and Transcript", role: .destructive) {
