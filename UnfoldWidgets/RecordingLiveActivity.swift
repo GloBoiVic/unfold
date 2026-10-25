@@ -58,7 +58,7 @@ private struct LockScreenView: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 StatusLabel(state: state, scheme: scheme)
-                ElapsedText(state: state)
+                ElapsedText(state: state, alignment: .leading)
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .foregroundStyle(Tide.ink(scheme))
             }
@@ -92,8 +92,10 @@ private struct StatusLabel: View {
 }
 
 /// A system timer, so it ticks on its own without the app sending updates.
+/// It always takes the full width it is offered, hence the explicit alignment.
 private struct ElapsedText: View {
     let state: RecordingActivityAttributes.ContentState
+    var alignment: TextAlignment = .trailing
 
     var body: some View {
         Text(
@@ -102,7 +104,7 @@ private struct ElapsedText: View {
             countsDown: false
         )
         .monospacedDigit()
-        .multilineTextAlignment(.trailing)
+        .multilineTextAlignment(alignment)
     }
 }
 
