@@ -75,7 +75,7 @@ struct FaceIDOfferView: View {
                     Text("Keep your journal private?")
                         .font(.system(.title2, design: .rounded, weight: .semibold))
                         .foregroundStyle(Theme.ink)
-                    Text("Unfold can ask for Face ID before it opens. Your iPhone passcode works too.")
+                    Text("Open Unfold with Face ID. Your passcode works too.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center)
@@ -94,7 +94,7 @@ struct FaceIDOfferView: View {
                         .padding(.vertical, 8)
                 }
 
-                Text("You can change this any time with the shield on the Journal tab.")
+                Text("Change this later with the Journal tab's shield.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)

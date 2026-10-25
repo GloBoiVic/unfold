@@ -88,12 +88,12 @@ struct DeviceCheckView: View {
 
     private var lockFooter: String {
         if lock.isAvailable {
-            return "Unfold locks when you leave it and opens with Face ID or your iPhone passcode. A recording in progress keeps going."
+            return "Locks when you leave Unfold. Face ID or passcode opens it. Recording keeps going."
         }
         if lock.isEnabled {
-            return "Face ID and a passcode aren't set up on this iPhone, so Unfold stays open for now. It locks again once a passcode is set."
+            return "No passcode is set, so Unfold stays open until one is."
         }
-        return "Face ID and a passcode aren't set up on this iPhone. Set a passcode in Settings to lock Unfold."
+        return "No passcode is set. Add one in Settings to lock Unfold."
     }
 
     private func row(_ title: String, _ value: String, ok: Bool?) -> some View {
