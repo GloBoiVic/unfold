@@ -8,6 +8,8 @@ import UnfoldKit
 struct DeviceCheckView: View {
     @Environment(Journal.self) private var journal
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppLock.self) private var lock
 
     @State private var speechStatus = "Checking…"
     @State private var speechReady: Bool?
@@ -19,6 +21,17 @@ struct DeviceCheckView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle("Lock with Face ID", isOn: lockBinding)
+                        .disabled(!lock.isAvailable && !lock.isEnabled)
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text(lockFooter)
+                }
+                // Reading the phase makes this refresh after a trip to Settings.
+                .id(scenePhase)
+
                 Section {
                     row("Speech transcription", speechStatus, ok: speechReady)
                     row("On-device language model", modelAvailabilityText, ok: modelAvailable)
@@ -58,6 +71,29 @@ struct DeviceCheckView: View {
             }
             .task { await checkSpeech() }
         }
+    }
+
+    private var lockBinding: Binding<Bool> {
+        Binding(
+            get: { lock.isEnabled },
+            set: { turnOn in
+                if turnOn {
+                    Task { await lock.enable() }
+                } else {
+                    lock.disable()
+                }
+            }
+        )
+    }
+
+    private var lockFooter: String {
+        if lock.isAvailable {
+            return "Unfold locks when you leave it and opens with Face ID or your iPhone passcode. A recording in progress keeps going."
+        }
+        if lock.isEnabled {
+            return "Face ID and a passcode aren't set up on this iPhone, so Unfold stays open for now. It locks again once a passcode is set."
+        }
+        return "Face ID and a passcode aren't set up on this iPhone. Set a passcode in Settings to lock Unfold."
     }
 
     private func row(_ title: String, _ value: String, ok: Bool?) -> some View {

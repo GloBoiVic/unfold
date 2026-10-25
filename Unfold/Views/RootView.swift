@@ -1,6 +1,8 @@
 import SwiftUI
+import UnfoldKit
 
 struct RootView: View {
+    @Environment(AppLock.self) private var lock
     @State private var tab: Tab = .record
 
     enum Tab { case record, journal }
@@ -15,5 +17,9 @@ struct RootView: View {
             }
         }
         .tint(Theme.accent)
+        .task { lock.offerIfNeeded() }
+        .sheet(isPresented: Bindable(lock).isOfferShowing) {
+            FaceIDOfferView()
+        }
     }
 }

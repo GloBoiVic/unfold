@@ -8,6 +8,8 @@ struct UnfoldApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var journal: Journal
     @State private var recording: RecordingController
+    @State private var lock = AppLock()
+    private let lockCover = LockCover()
     private let container: ModelContainer
     private var backgroundTask = BackgroundTime()
 
@@ -47,13 +49,31 @@ struct UnfoldApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // Covers the first frame; the cover window handles sheets and dialogs.
+                .overlay {
+                    if lock.isCovered {
+                        LockScreenView()
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .environment(journal)
                 .environment(recording)
+                .environment(lock)
+                .onChange(of: lock.isCovered, initial: true) { _, covered in
+                    lockCover.update(covered: covered, lock: lock, recording: recording)
+                }
                 .task { await journal.processPending() }
                 .task { await resumeWhenModelIsReady() }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: lock.sceneChanged(to: .active)
+            case .inactive: lock.sceneChanged(to: .inactive)
+            case .background: lock.sceneChanged(to: .background)
+            @unknown default: break
+            }
             if phase == .active {
                 Task { await journal.processPending() }
             }
