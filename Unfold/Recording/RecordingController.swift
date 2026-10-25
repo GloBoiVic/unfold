@@ -8,6 +8,7 @@ final class RecordingController {
     let recorder = AudioRecorder()
     private let journal: Journal
     private var currentEntry: Entry?
+    private let activity = RecordingActivity()
 
     var errorMessage: String?
     var micDenied = false
@@ -16,6 +17,11 @@ final class RecordingController {
 
     init(journal: Journal) {
         self.journal = journal
+        recorder.onStateChange = { [weak self] state in
+            guard let self else { return }
+            activity.show(state, elapsed: recorder.elapsed)
+        }
+        RecordingCommands.onStop = { [weak self] in self?.stop() }
     }
 
     var isActive: Bool { recorder.state != .idle }

@@ -2,7 +2,7 @@ import AVFoundation
 import Observation
 
 /// Records one take to a file. Adapted from DailyVox's AudioRecorder
-/// (MIT license, see THIRD_PARTY_NOTICES.md), without live captions or Live Activities.
+/// (MIT license, see THIRD_PARTY_NOTICES.md), without live captions.
 @Observable
 final class AudioRecorder {
     enum State: Equatable {
@@ -12,7 +12,11 @@ final class AudioRecorder {
         case paused(byInterruption: Bool)
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet { if state != oldValue { onStateChange?(state) } }
+    }
+    /// Called on every change, including pauses from a phone call.
+    var onStateChange: ((State) -> Void)?
     private(set) var elapsed: TimeInterval = 0
     /// 0...1, for the level ring.
     private(set) var level: Double = 0
@@ -42,8 +46,8 @@ final class AudioRecorder {
             throw CocoaError(.fileWriteUnknown)
         }
         self.recorder = recorder
-        state = .recording
         elapsed = 0
+        state = .recording
         observeInterruptions()
         startMetering()
     }
