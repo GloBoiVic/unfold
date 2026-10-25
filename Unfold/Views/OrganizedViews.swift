@@ -59,9 +59,13 @@ struct OrganizedSection: View {
             let group = entry.passages.filter { $0.kind == kind }
             if !group.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(kind.heading)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
+                    HStack(spacing: 7) {
+                        Circle().fill(kind.mark).frame(width: 9, height: 9)
+                            .accessibilityHidden(true)
+                        Text(kind.heading)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
                     ForEach(group) { passage in
                         Text("\u{201C}\(passage.quote)\u{201D}")
                             .font(.callout)
@@ -159,7 +163,7 @@ func highlightedTranscript(_ transcript: String, passages: [Passage]) -> Attribu
               let lower = AttributedString.Index(range.lowerBound, within: text),
               let upper = AttributedString.Index(range.upperBound, within: text)
         else { continue }
-        text[lower..<upper].backgroundColor = Theme.highlight
+        text[lower..<upper].backgroundColor = passage.kind.tint
     }
     return text
 }
