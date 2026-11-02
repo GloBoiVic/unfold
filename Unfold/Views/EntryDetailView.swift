@@ -85,7 +85,7 @@ struct EntryDetailView: View {
         } message: {
             Text("Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. The entry is then summarized and organized again.")
         }
-        .onAppear { player.load(journal.audio.url(for: entry.audioFileName)) }
+        .onAppear { player.load(journal.audio.url(for: entry.audioFileName), createdAt: entry.createdAt) }
         .onDisappear { player.stop() }
     }
 

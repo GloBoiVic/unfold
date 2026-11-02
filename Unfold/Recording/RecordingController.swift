@@ -33,6 +33,7 @@ final class RecordingController {
             return
         }
         micDenied = false
+        PlayerController.recordingWillStart()
         do {
             let entry = try journal.beginEntry()
             currentEntry = entry
