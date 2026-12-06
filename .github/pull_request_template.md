@@ -14,7 +14,7 @@ Closes #
 - [ ] Fictional data only
 - [ ] No network or cloud code (privacy check passes)
 
-<!-- Other checks from AGENTS.md that apply (compile check, simulator screenshots in light and dark, speech tests, model eval numbers). Anything you could not verify, such as behavior that needs the iPhone. -->
+<!-- Other checks from AGENTS.md that apply (compile check, simulator screenshots in light and dark, speech tests, summary eval, upgrade test). Anything you could not verify, such as behavior that needs the iPhone. -->
 
 ## Review
 

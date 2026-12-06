@@ -1,69 +1,49 @@
-# Unfold
+# Unfold Product Brief
 
-A private voice journal for iPhone. Capture freely. Organize automatically. Reflect when you choose.
+Product direction, scope and decisions. What the app does and how its privacy works are in `README.md`; the rules for changing the code are in `AGENTS.md`.
 
 ## Purpose
 
-Speaking is faster and more honest than typing, but a pile of voice notes is hard to look back on. Unfold lets one person record freely and then quietly organizes what they said: what they noticed, what they might do, what they decided and what they actually did, and which subjects keep coming back. Everything happens on the iPhone. The journal never leaves the device unless the person shares an entry themselves.
+Your private space to think out loud: a voice-first notebook for capturing thoughts, reflecting on life and developing ideas in your own words, somewhere between Voice Memos, a personal journal and a creative notebook.
 
-The intended user is the product owner: one person keeping a personal journal on their own Apple Intelligence iPhone.
+Speaking is faster and more honest than typing. Unfold makes recording effortless and keeps the original words and audio together, so they are easy to listen to, read, share or hand to another tool.
 
-## Scope
+The intended user is the product owner, who uses Unfold for personal journaling, thinking out loud, capturing video ideas and passing transcribed notes to AI assistants.
 
-The MVP is fixed and delivered in three milestones.
+## Principles
 
-**M1 Capture** (done)
-- Each recording is its own entry, written to disk and saved before any processing.
-- On-device transcription (Apple SpeechAnalyzer) of the saved file.
-- Playback, and a Journal list of entries.
-- Interrupted work resumes on the next launch, with a retry limit.
+- Voice first. Capture is always easier than organization.
+- Private by default.
+- The person's original words are the record.
+- AI assists when asked and never interprets the person's life. Transcription is core; summaries are requested per entry. Suggested titles and optional transcript formatting are possible later uses, not approved yet.
+- Features solve demonstrated needs, not hypothetical ones.
+- The app stays small enough to keep using without constant development.
 
-**M2 Organize** (in progress, issue #12 open)
-- On-device extraction (Foundation Models, `SystemLanguageModel.default`) of passage labels: observation, intention, commitment, reported action, plus themes.
-- Conservative validation: every result points to an exact quote in the transcript; weak evidence stays unlabeled.
-- Long recordings processed in overlapping sections.
-- The entry page shows organized passages with highlighted quotes and a short on-device summary.
-- Accuracy measured against the fictional test journal (`docs/test-journal.md`).
+## Candidate Features
 
-**M3 Connect** (not started, issues #8 and #9)
-- Recurring themes across entries.
-- An intention linked to a later reported action only with supporting quotes; otherwise it stays unconfirmed.
-- An Insights tab listing recurring themes, open intentions and intentions with a reported action, each linking to its source entries and quotes.
+Not approved for implementation until the product owner has used the simplified app. Next candidates, in no fixed order:
 
-Supporting features already shipped: Face ID lock, per-entry sharing through the iOS share sheet (transcript, optionally audio), follow-along transcript during playback, a pinned player, lock screen and Dynamic Island controls for recording and playback, a Settings screen with an Appearance choice, re-transcribing older entries.
+- Editable entry titles.
+- Full-text transcript search.
+- Favorites.
+- One-tap transcript copying.
+- Multi-entry export.
 
-## User Experience
+Later, only if use shows a need: adjustable playback speed, skip controls, timestamped bookmarks, quick recording from Shortcuts, widgets or Control Center, manual transcript corrections, sharing selected passages, audio imports, calendar navigation, written notes on recordings, a Mac companion, optional sync (which would need a privacy decision first: today nothing syncs and Unfold has no network code).
 
-1. Open Unfold and record. Stopping saves the entry immediately.
-2. The entry is transcribed, then organized, in the background on the device. Each step shows a clear state ("waiting for on-device AI", failed with retry, done).
-3. Open an entry to read or listen. The transcript follows playback. "What Unfold noticed" lists labeled passages with short phrases, and each one highlights its exact quote in the transcript.
-4. Later (M3), Insights shows themes and intentions across entries, always backed by quotes. No advice, judgments or scores.
-
-Label names are fixed product vocabulary: Observations, Intentions, Commitments, Reported actions.
-
-## Constraints
-
-- **Privacy:** Unfold never sends anything itself. No network code, accounts, analytics or cloud AI. Sharing is per entry and only through the iOS share sheet. `scripts/check-privacy.sh` enforces this.
-- **On-device model only:** never Private Cloud Compute, never a cloud fallback.
-- **Backups:** the journal stays in the person's iPhone backups (product owner decision, 2026-10-18, issue #5). Backups are storage only.
-- **Platform:** iOS 26 minimum, Apple Intelligence iPhone for AI features, Swift 6, Xcode 27.
-- **Data:** fictional data only in code, tests, fixtures, screenshots and PRs.
-- **Dependencies:** none from third parties without product owner approval.
+Deferred, not rejected: user-created collections (journaling and creative notes may eventually want separate spaces), and a full-journal export and import. iPhone backups keep the journal safe today, but the long-term goal is that the person can take their whole journal (recordings, transcripts and metadata) out of Unfold in an open format.
 
 ## Out of Scope
 
-Prompts, mood tracking, streaks, reminders, health data, cloud sync, subscriptions, chat with the journal, "digital twin" ideas, psychological judgments or advice. Hiding filler words is deferred (issue #35): raw transcripts keep every word on purpose.
-
-## Completion Criteria
-
-- M2: organizing meets the precision and theme-consistency goals in issue #12, with before/after numbers from `UNFOLD_MODEL_EVAL=1 ./scripts/test.sh`, and labels no decoy from the test journal.
-- M3: themes and intention-to-action links appear across entries, each backed by quotes, measured against the test journal's links, unconfirmed intentions and decoys; the Insights tab is usable on the iPhone.
-- Throughout: `./scripts/test.sh` passes, the privacy check passes, and the product owner has verified the milestone on their iPhone, including in Airplane Mode.
+Automatic classification or labeling of what the person said, themes, intention tracking, insights dashboards, prompts, mood tracking, streaks, reminders, health data, accounts, subscriptions, cloud AI, chat with the journal, "digital twin" ideas, psychological judgments or advice.
 
 ## Product Decisions
 
 - 2026-10-18: keep the journal in iPhone backups (issue #5).
-- 2026-10-19: add a short phrase per labeled passage; label names are fixed (PR #14, issue #12).
 - 2026-10-24: keep raw transcripts with filler words (issue #35).
 - Sharing an entry through the share sheet is the one allowed way data leaves the app (PR #34).
 - 2026-12-05: the repository is public as `GloBoiVic/unfold`, under the MIT License.
+- 2026-12-05: Unfold becomes a voice notebook. Automatic classification (observations, intentions, commitments, reported actions, themes) is retired and its stored results deleted; recordings, transcripts, timings and existing summaries are kept (issue #43). The connected-entries and Insights plans (#8, #9) and organizing tuning (#12) are closed.
+- 2026-12-05: summaries run only when requested; developer diagnostics are removed from Settings (issue #44).
+- 2026-12-05: Unfold is a personal open-source project. Contributions are not expected, and there is no commitment to feature requests or releases.
+- 2026-12-05: independent review is reserved for high-risk changes; routine engineering and UI changes need automated checks and the owner's merge only (see `AGENTS.md`).
