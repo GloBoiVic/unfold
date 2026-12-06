@@ -46,7 +46,7 @@ struct EntryExportTests {
         #expect(markdown(transcript: raw).hasSuffix("## Transcript\n\n" + raw + "\n"))
     }
 
-    @Test("The summary and organizing never go in the file")
+    @Test("The AI summary never goes in the file")
     func onlyYourWords() {
         let text = markdown()
         #expect(!text.localizedCaseInsensitiveContains("summary"))

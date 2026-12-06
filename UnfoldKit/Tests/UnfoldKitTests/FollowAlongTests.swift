@@ -168,13 +168,13 @@ enum PreTimingsSchema {
         var statusRaw: String
         var failureReason: String?
         var transcriptionAttempts: Int
-        var analysisStatusRaw: String = AnalysisStatus.pending.rawValue
+        var analysisStatusRaw: String = LegacyAnalysisStatus.pending.rawValue
         var analysisAttempts: Int = 0
         var analysisFailureReason: String?
         var analysisVersion: Int = 0
         var analyzedAt: Date?
-        var passages: [Passage] = []
-        var themes: [EntryTheme] = []
+        var passages: [LegacyPassage] = []
+        var themes: [LegacyEntryTheme] = []
         var declinedSectionCount: Int = 0
 
         init(id: UUID, transcript: String) {
@@ -204,8 +204,8 @@ struct TimingMigrationTests {
                 configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
             )
             let entry = PreTimingsSchema.Entry(id: id, transcript: transcript)
-            entry.analysisStatusRaw = AnalysisStatus.analyzed.rawValue
-            entry.passages = [Passage(kind: .observation, quote: "boats like Wren just want attention", range: quote)]
+            entry.analysisStatusRaw = LegacyAnalysisStatus.analyzed.rawValue
+            entry.passages = [LegacyPassage(kind: .observation, quote: "boats like Wren just want attention", range: quote)]
             old.mainContext.insert(entry)
             try old.mainContext.save()
         }
@@ -215,8 +215,6 @@ struct TimingMigrationTests {
         #expect(entry.id == id)
         #expect(entry.transcript == transcript)
         #expect(entry.status == .transcribed)
-        #expect(entry.analysisStatus == .analyzed)
-        #expect(entry.passages.first?.range == quote)
         #expect(!entry.hasWordTimings)
         #expect(entry.retranscription == nil)
     }
@@ -227,21 +225,22 @@ struct RetranscribeTests {
     let oldText = "Old fictional transcript about the yard."
     let newText = "New fictional transcript about the yard and the shed."
 
-    /// A transcribed, organized entry from before word timings existed.
+    /// A transcribed, summarized entry from before word timings existed.
     func olderEntry(in journal: Journal) throws -> Entry {
         let entry = try makeSavedEntry(in: journal)
         entry.transcript = oldText
         entry.status = .transcribed
-        entry.analysisStatus = .analyzed
-        entry.passages = [Passage(kind: .observation, quote: "the yard", range: QuoteLocator(oldText).locate("the yard")!)]
+        entry.summaryRequested = true
+        entry.summary = "I talked about the yard."
+        entry.summaryStatus = .summarized
         try journal.context.save()
         return entry
     }
 
-    @Test("Re-transcribing replaces the text, adds timings and organizes the entry again")
-    func replacesAndReorganizes() async throws {
-        let extractor = FakeExtractor()
-        let (journal, transcriber) = try makeJournal(transcriber: FakeTranscriber([.success(newText)]), extractor: extractor)
+    @Test("Re-transcribing replaces the text, adds timings and clears the old summary without writing a new one")
+    func replacesAndClearsSummary() async throws {
+        let summarizer = FakeSummarizer()
+        let (journal, transcriber) = try makeJournal(transcriber: FakeTranscriber([.success(newText)]), summarizer: summarizer)
         let entry = try olderEntry(in: journal)
 
         await journal.retranscribe(entry)
@@ -250,22 +249,21 @@ struct RetranscribeTests {
         #expect(entry.transcript == newText)
         #expect(entry.hasWordTimings)
         #expect(entry.retranscription == nil)
-        #expect(entry.passages.isEmpty)
-        #expect(entry.analysisStatus == .analyzed)
-        #expect(extractor.requests.map(\.text) == [newText])
+        #expect(entry.summary == nil)
+        #expect(!entry.summaryRequested)
+        #expect(summarizer.requests.isEmpty)
     }
 
-    @Test("A failed re-transcription leaves the transcript and its labels exactly as they were")
+    @Test("A failed re-transcription leaves the transcript and its summary exactly as they were")
     func failureKeepsOldText() async throws {
         let (journal, _) = try makeJournal(transcriber: FakeTranscriber([.failure(TestFailure())]))
         let entry = try olderEntry(in: journal)
-        let passages = entry.passages
 
         await journal.retranscribe(entry)
 
         #expect(entry.status == .transcribed)
         #expect(entry.transcript == oldText)
-        #expect(entry.passages == passages)
+        #expect(entry.summary == "I talked about the yard.")
         #expect(!entry.hasWordTimings)
         #expect(entry.retranscription == .failed)
         #expect(entry.retranscriptionFailureReason == "Simulated failure")

@@ -37,19 +37,6 @@ public final class Entry {
     public var failureReason: String?
     public var transcriptionAttempts: Int
 
-    // Organizing (Milestone 2). Defaults let existing journals migrate in place.
-    /// Stored as text, like `statusRaw`.
-    public var analysisStatusRaw: String = AnalysisStatus.pending.rawValue
-    public var analysisAttempts: Int = 0
-    public var analysisFailureReason: String?
-    /// The extractor's `analysisVersion` that produced the current results.
-    public var analysisVersion: Int = 0
-    public var analyzedAt: Date?
-    public var passages: [Passage] = []
-    public var themes: [EntryTheme] = []
-    /// Sections the on-device model declined, so the entry can say it is partial.
-    public var declinedSectionCount: Int = 0
-
     // Follow-along (round 2). Optional or defaulted so existing journals migrate in place.
     /// Word timings for `transcript`, as JSON. Stored outside the row so the
     /// journal list doesn't load them. Nil for entries transcribed before timings.
@@ -59,29 +46,24 @@ public final class Entry {
     public var retranscriptionAttempts: Int = 0
     public var retranscriptionFailureReason: String?
 
-    // Summary (round 3). Optional or defaulted so existing journals migrate
-    // in place, and their entries are summarized on first launch.
+    // Summary (round 3). Optional or defaulted so existing journals migrate in place.
     /// A few sentences by the on-device model. The transcript is never changed.
     public var summary: String?
     /// Stored as text, like `statusRaw`.
     public var summaryStatusRaw: String = SummaryStatus.pending.rawValue
     public var summaryAttempts: Int = 0
     public var summaryFailureReason: String?
-    /// The summarizer's `summaryVersion` that wrote `summary`.
-    public var summaryVersion: Int = 0
     /// Part of the entry was declined by the model and isn't in the summary.
     public var summaryIsPartial: Bool = false
-    /// Counts from writing the summary (no text), for the on-device check.
-    public var summaryStats: SummaryStats?
+
+    // Summaries on request (round 4). Defaults to false, so entries from
+    // before this are never summarized without being asked.
+    /// The person asked for a summary of this entry.
+    public var summaryRequested: Bool = false
 
     public var status: EntryStatus {
         get { EntryStatus(rawValue: statusRaw) ?? .saved }
         set { statusRaw = newValue.rawValue }
-    }
-
-    public var analysisStatus: AnalysisStatus {
-        get { AnalysisStatus(rawValue: analysisStatusRaw) ?? .pending }
-        set { analysisStatusRaw = newValue.rawValue }
     }
 
     public var summaryStatus: SummaryStatus {
@@ -104,34 +86,23 @@ public final class Entry {
         return WordTimeline(words)
     }
 
-    /// Replaces the transcript and its timings together, and organizes and
-    /// summarizes the entry again because both came from the old text.
+    /// Replaces the transcript and its timings together. A summary came from
+    /// the old text, so it is cleared; the person can ask for a new one.
     /// Anything else derived from the transcript should be reset here too.
     func replaceTranscript(with result: TranscriptionResult) {
         transcript = result.text
         wordTimingsData = try? JSONEncoder().encode(result.words)
-        resetAnalysis()
         resetSummary()
+        summaryRequested = false
     }
 
-    /// Clears the summary so it is written again from the transcript.
+    /// Clears the summary and its progress, keeping whether one was requested.
     func resetSummary() {
         summary = nil
         summaryStatus = .pending
         summaryAttempts = 0
         summaryFailureReason = nil
         summaryIsPartial = false
-        summaryStats = nil
-    }
-
-    /// Clears results so the entry is organized again from its transcript.
-    func resetAnalysis() {
-        analysisStatus = .pending
-        analysisAttempts = 0
-        analysisFailureReason = nil
-        passages = []
-        themes = []
-        declinedSectionCount = 0
     }
 
     public init(

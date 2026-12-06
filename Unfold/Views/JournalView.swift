@@ -83,8 +83,6 @@ private struct EntryRow: View {
                 Spacer()
                 if entry.status != .transcribed {
                     StatusLabel(status: entry.status)
-                } else if entry.analysisStatus != .analyzed {
-                    AnalysisStatusLabel(status: entry.analysisStatus)
                 }
             }
             if let transcript = entry.transcript {
@@ -92,9 +90,6 @@ private struct EntryRow: View {
                     .font(.body)
                     .lineLimit(2)
                     .foregroundStyle(.primary.opacity(0.85))
-            }
-            if !entry.themes.isEmpty {
-                ThemeChips(themes: entry.themes, limit: 3, compact: true)
             }
         }
         .padding(.vertical, 4)

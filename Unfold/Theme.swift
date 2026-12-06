@@ -15,25 +15,11 @@ enum Theme {
     static let peach = Color(light: 0xF4A48C, dark: 0xF2A08A)
     /// Text and icons on peach.
     static let onPeach = Color(light: 0x15303A, dark: 0x15303A)
-    /// Soft fill for chips, highlights and the record halo.
+    /// Soft fill for buttons, highlights and the record halo.
     static let wash = Color(light: 0xD6EDE7, dark: 0x1F3B42)
     static let halo = Color(light: 0xC5E6DD, dark: 0x24444C)
     /// Problems (a failed step), muted rather than alarming.
     static let attention = Color(light: 0xA9542F, dark: 0xF4A48C)
-    static let chip = wash
-
-    /// One soft tint per label, behind quotes in the transcript. Ink on each
-    /// stays above 9:1 in light and 4.8:1 in dark (WCAG AA asks for 4.5:1);
-    /// the dark tints are as strong as that allows, to stand out from the card.
-    static let observationTint = Color(light: 0xCDEBE2, dark: 0x2A7062)   // sea glass
-    static let intentionTint = Color(light: 0xFAD9CB, dark: 0x8F5442)     // peach
-    static let commitmentTint = Color(light: 0xC9DCEF, dark: 0x3A66A0)    // deep sea blue
-    static let reportedActionTint = Color(light: 0xDCE2EA, dark: 0x6A5CA6) // mist; soft lavender in dark
-    /// Stronger versions of the same hues for the dot on each section heading.
-    static let observationMark = Color(light: 0x2F8A76, dark: 0x5FBFA9)
-    static let intentionMark = Color(light: 0xD2694A, dark: 0xF2A08A)
-    static let commitmentMark = Color(light: 0x3C78B4, dark: 0x6FA6DE)
-    static let reportedActionMark = Color(light: 0x6B7F8E, dark: 0xB3A8E6)
 
     /// Rounded navigation titles to match the headlines; body text stays SF Pro.
     static func styleNavigationBars() {
@@ -106,28 +92,6 @@ extension EntryStatus {
     var isProblem: Bool { self == .failed || self == .interrupted }
 }
 
-extension AnalysisStatus {
-    var label: String {
-        switch self {
-        case .pending, .analyzing: "Organizing on this iPhone…"
-        case .analyzed: "Organized"
-        case .failed: "Couldn't organize"
-        case .waitingForModel: "Waiting for on-device AI"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .pending, .analyzing: "sparkles"
-        case .analyzed: "checkmark.circle"
-        case .failed: "exclamationmark.circle"
-        case .waitingForModel: "clock"
-        }
-    }
-
-    var isWorking: Bool { self == .pending || self == .analyzing }
-}
-
 extension SummaryStatus {
     var label: String {
         switch self {
@@ -148,37 +112,4 @@ extension SummaryStatus {
     }
 
     var isWorking: Bool { self == .pending || self == .summarizing }
-}
-
-extension PassageKind {
-    /// Section headings on the entry page, in the order they are shown.
-    /// These names are Unfold's core vocabulary; keep them.
-    var heading: String {
-        switch self {
-        case .observation: "Observations"
-        case .intention: "Intentions"
-        case .commitment: "Commitments"
-        case .reportedAction: "Reported actions"
-        }
-    }
-
-    /// Soft background for this label's quotes in the transcript.
-    var tint: Color {
-        switch self {
-        case .observation: Theme.observationTint
-        case .intention: Theme.intentionTint
-        case .commitment: Theme.commitmentTint
-        case .reportedAction: Theme.reportedActionTint
-        }
-    }
-
-    /// The dot on this label's section heading, the key to the tints.
-    var mark: Color {
-        switch self {
-        case .observation: Theme.observationMark
-        case .intention: Theme.intentionMark
-        case .commitment: Theme.commitmentMark
-        case .reportedAction: Theme.reportedActionMark
-        }
-    }
 }
