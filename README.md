@@ -39,20 +39,18 @@ A free Apple account works for running on your own iPhone, but the app then stop
 ## Test
 
 ```sh
-./scripts/test.sh                          # privacy check plus the logic tests (runs on the Mac, no simulator)
-UNFOLD_SPEECH_TESTS=1 ./scripts/test.sh    # also runs Apple's speech model on fictional audio
-UNFOLD_SUMMARY_EVAL=1 ./scripts/test.sh    # also writes summaries of fictional entries with the on-device model
+./scripts/test.sh   # privacy check plus the logic tests, on the Mac (no simulator)
 ```
 
-The summary evaluation needs Apple Intelligence turned on for the Mac. All test data is fictional.
+All test data is fictional. Checks that need Apple's speech or language models, and when each is required, are in `AGENTS.md` under Verification.
 
 ## Layout
 
 - `Unfold/` – the iPhone app: SwiftUI screens, recorder, player
-- `UnfoldKit/` – logic and storage as a Swift package, tested on the Mac
-- `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback
-- `scripts/` – the test runner and the privacy check
-- `docs/BRIEF.md` – what Unfold is, its scope and the product decisions so far
+- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries), tested on the Mac
+- `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback, and the types it shares with the app
+- `scripts/` – `test.sh` and the privacy check, `check-privacy.sh`
+- `docs/BRIEF.md` – product direction, scope and decisions
 - `AGENTS.md` – rules for anyone, person or coding agent, changing the code
 
 ## About This Project

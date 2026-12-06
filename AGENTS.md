@@ -1,8 +1,6 @@
-# Unfold
+# Unfold: Rules for Changing the Code
 
-A private, open-source, voice-first notebook for iPhone. Your private space to think out loud.
-
-This file holds the project's rules for anyone, person or coding agent, changing the code. The product owner uses Unfold every day and wants it small and dependable: keep the effort on a change proportional to its size and risk.
+For anyone, person or coding agent, changing Unfold. The product owner uses it every day and wants it small and dependable: keep the effort on a change proportional to its size and risk.
 
 The product owner makes product, scope and consequential risk decisions. Make ordinary engineering calls yourself and say what you chose. When a product decision is needed, stop and ask with options, tradeoffs and a recommendation.
 
@@ -20,17 +18,10 @@ The product owner makes product, scope and consequential risk decisions. Make or
 
 | Document | Purpose |
 | --- | --- |
-| `README.md` | What Unfold is, privacy, build and test |
+| `README.md` | What Unfold does, privacy, build, and the code layout |
 | `docs/BRIEF.md` | Product direction, scope and decisions |
 
-When documentation and implementation disagree, investigate. Correct outdated documentation without silently changing established requirements.
-
-## Layout
-
-- `Unfold/` – the iPhone app: SwiftUI screens, recorder, player. Files added here are picked up by Xcode automatically.
-- `UnfoldWidgets/`, `Shared/` – the Live Activity widget extension and the types it shares with the app.
-- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries). Put logic here so it can be tested on the Mac.
-- `scripts/` – `test.sh` (privacy check + logic tests) and `check-privacy.sh`.
+Each fact lives in one of these three files; link to it rather than repeating it. When documentation and implementation disagree, investigate. Correct outdated documentation without silently changing established requirements.
 
 ## Workflow
 
@@ -69,7 +60,7 @@ The simulator can't transcribe (Apple ships no speech model there). The on-devic
 - Closures that iOS or SwiftUI may call on a background thread (color providers, render callbacks, system handlers) must be `nonisolated` / `@Sendable`, or the app crashes at runtime (see issue #2).
 - Audio is written to disk and the entry saved before any processing. Every processing step must be safe to re-run after a crash.
 - Change the SwiftData model only with a migration tested against a store written by the previous version.
-- Prefer native controls and platform conventions. Keep logic in `UnfoldKit`, out of the views.
+- Prefer native controls and platform conventions. Keep logic in `UnfoldKit`, out of the views, so it can be tested on the Mac. Files added under `Unfold/` are picked up by Xcode automatically.
 - Request only the system permissions a feature needs, and handle denied or unavailable ones (microphone, speech model not installed, Apple Intelligence off or unsupported).
 - Avoid unnecessary background work and system integrations. Keep the bundle identity `io.github.globoivic.unfold` stable.
 
