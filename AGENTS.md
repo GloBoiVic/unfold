@@ -29,8 +29,8 @@ Each fact lives in one place: these two files or this one. Link to it rather tha
 - Run `./scripts/test.sh` before opening the PR and say in the PR what you verified and what you couldn't (for example, anything that needs the iPhone).
 - Record product decisions in the PR and in `docs/BRIEF.md`.
 - Never add AI attribution to commits or PRs.
-- When you open the PR, message the session that started you with the link.
-- Only the coordinator session installs builds on the product owner's iPhone. Before installing a build that changes stored data, the product owner confirms a recoverable backup exists, made the way they choose.
+- If another session started you, message it the PR link.
+- Install a build on the product owner's iPhone only when they ask for it in your session. Subagents and delegated tasks never install. Before installing a build that changes stored data, the product owner confirms a recoverable backup exists, made the way they choose.
 - Once per clone, turn on the guard that refuses force-pushes and direct pushes to `main`: `git config core.hooksPath .githooks`.
 
 ### Simulator
@@ -115,7 +115,7 @@ The repository is public, so pull requests may come from people outside the proj
 | `UNFOLD_SPEECH_TESTS=1 ./scripts/test.sh` | Changes to transcription | No, needs Apple's speech model |
 | `UNFOLD_SUMMARY_EVAL=1 ./scripts/test.sh` | Changes to summary prompts or checks | No, needs Apple Intelligence on the Mac |
 | Upgrade test: install the previous build in the simulator with a fictional journal, install the new one, confirm everything survived | Changes to the SwiftData model or stored files | No, local |
-| Product owner check on the iPhone (installed by the coordinator), including Airplane Mode | Recording, transcription, Live Activities, lock screen, Face ID, upgrades that migrate data, privacy-boundary changes | No |
+| Product owner check on the iPhone (installed when the owner asks), including Airplane Mode | Recording, transcription, Live Activities, lock screen, Face ID, upgrades that migrate data, privacy-boundary changes | No |
 
 CI (`.github/workflows/ci.yml`) runs on every PR and every push to `main`. For a PR, it tests the merge of the head commit into `main` and logs the tested revision. `main` is protected by a ruleset that blocks deletion and force-pushes, requires a pull request and requires `scan` and `check` to pass. Required checks are not strict, so after `main` moves, re-run CI on the PR before merging.
 
