@@ -83,7 +83,7 @@ struct EntryDetailView: View {
                 Task { await journal.retranscribe(entry) }
             }
         } message: {
-            Text(entry.summary == nil
+            Text(entry.summary == nil && !entry.summaryRequested
                 ? "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently."
                 : "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. Its summary is removed; you can ask for a new one.")
         }

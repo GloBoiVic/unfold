@@ -18,7 +18,7 @@ public final class Journal {
     /// Recordings shorter than this are treated as accidental taps.
     public static let minimumDuration: TimeInterval = 1
     /// Automatic attempts before an entry waits for a manual Retry.
-    public static let maxAutomaticAttempts = 3
+    nonisolated public static let maxAutomaticAttempts = 3
 
     public private(set) var isProcessing = false
     /// Hooks for the app to keep running briefly in the background while work is in progress.

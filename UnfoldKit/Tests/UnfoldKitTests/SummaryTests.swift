@@ -73,6 +73,13 @@ struct SummaryPipelineTests {
         await journal.requestSummary(entry)
         #expect(!entry.summaryRequested)
         #expect(summarizer.requests.isEmpty)
+
+        // A failed attempt that will be retried by itself still counts; one out of attempts doesn't.
+        entry.retranscription = .failed
+        entry.retranscriptionAttempts = 1
+        #expect(entry.isRetranscribing)
+        entry.retranscriptionAttempts = Journal.maxAutomaticAttempts
+        #expect(!entry.isRetranscribing)
     }
 
     @Test("A summary can't be requested before there is a transcript")

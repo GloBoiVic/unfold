@@ -78,8 +78,15 @@ public final class Entry {
 
     public var hasWordTimings: Bool { wordTimingsData != nil }
 
-    /// A new transcript is on its way and will replace the current one.
-    public var isRetranscribing: Bool { retranscription == .requested || retranscription == .running }
+    /// A new transcript is on its way and will replace the current one,
+    /// including a failed attempt that will be retried by itself.
+    public var isRetranscribing: Bool {
+        switch retranscription {
+        case .requested, .running: true
+        case .failed: retranscriptionAttempts < Journal.maxAutomaticAttempts
+        case nil: false
+        }
+    }
 
     /// Decodes the stored timings. Empty when there are none or they can't be read.
     public var wordTimeline: WordTimeline {
