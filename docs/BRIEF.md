@@ -21,7 +21,7 @@ The intended user is the product owner, who uses Unfold for personal journaling,
 
 ## Candidate Features
 
-Not approved for implementation until the product owner has used the simplified app. Next candidates, in no fixed order:
+Each needs the product owner's approval before implementation. Next candidates, in no fixed order:
 
 - Editable entry titles.
 - Full-text transcript search.
@@ -33,9 +33,13 @@ Later, only if use shows a need: adjustable playback speed, skip controls, times
 
 Deferred, not rejected: user-created collections (journaling and creative notes may eventually want separate spaces), and a full-journal export and import. iPhone backups keep the journal safe today, but the long-term goal is that the person can take their whole journal (recordings, transcripts and metadata) out of Unfold in an open format.
 
+## Research
+
+Explore whether Unfold can help the person find and revisit years of voice notes and follow how their thinking changes, with their own words as the evidence (#47). The research covers search across entries, answers that quote entries, and following a topic over time. It is research and design only: nothing ships in the app without the product owner's approval of the results, and the privacy rules and on-device-only AI are unchanged.
+
 ## Out of Scope
 
-Automatic classification or labeling of what the person said, themes, intention tracking, insights dashboards, prompts, mood tracking, streaks, reminders, health data, accounts, subscriptions, cloud AI, chat with the journal, "digital twin" ideas, psychological judgments or advice.
+Automatic classification or labeling of what the person said, themes, intention tracking, insights dashboards, prompts, mood tracking, streaks, reminders, health data, accounts, subscriptions, cloud AI, "digital twin" ideas, psychological judgments or advice.
 
 ## Product Decisions
 
@@ -47,3 +51,4 @@ Automatic classification or labeling of what the person said, themes, intention 
 - 2026-12-05: summaries run only when requested; developer diagnostics are removed from Settings (issue #44).
 - 2026-12-05: Unfold is a personal open-source project. Contributions are not expected, and there is no commitment to feature requests or releases.
 - 2026-12-05: independent review is reserved for high-risk changes; routine engineering and UI changes need automated checks and the owner's merge only (see `AGENTS.md`).
+- 2026-12-06: after using the simplified app, the product owner approved research into making Unfold more than a place to store entries (#47). "Chat with the journal" is no longer out of scope; whether any form of it ships depends on the research.
