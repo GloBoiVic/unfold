@@ -56,7 +56,7 @@ The simulator can't transcribe (Apple ships no speech model there). The on-devic
 
 ### Swift and iOS
 
-- Swift 6, iOS 26 minimum, built and tested with Xcode 27. Types default to the main actor.
+- Swift 6; types default to the main actor. Xcode and iOS versions are in `README.md`.
 - Closures that iOS or SwiftUI may call on a background thread (color providers, render callbacks, system handlers) must be `nonisolated` / `@Sendable`, or the app crashes at runtime (see issue #2).
 - Audio is written to disk and the entry saved before any processing. Every processing step must be safe to re-run after a crash.
 - Change the SwiftData model only with a migration tested against a store written by the previous version.
