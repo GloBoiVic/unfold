@@ -122,9 +122,69 @@ Recorded for every system, without targets for now. Mac numbers are for developm
 
 This runs the answer-key validator with the other tests: it checks that every passage's offsets select its quote, that IDs and dates are valid, that event dates come before recording dates, and that every case type above is still covered. If someone edits a transcript, the failing test says where each moved quote now is.
 
+The same run scores the keyword baseline and prints its report. To save the report, or to show only the benchmark:
+
+```sh
+cd UnfoldKit
+UNFOLD_BENCHMARK_REPORT=/tmp/baseline.md swift test --filter BenchmarkRunTests
+```
+
+### Scoring Another System
+
+A system written in Swift can call `RetrievalScores` and `AnswerScores` in `UnfoldKit/Tests/UnfoldKitTests/MemoryBenchmark/BenchmarkScoring.swift` directly, as the baseline does. Any other system writes a run file and has it scored:
+
+```json
+{
+  "system": "Name and settings, e.g. hybrid search, 2026-12-10",
+  "retrieval": [{ "question": "ask-01", "entries": ["m012", "m049"] }],
+  "answers": [{
+    "question": "ask-01",
+    "abstained": false,
+    "citations": [{ "entry": "m012", "location": 226, "length": 83, "quote": "optional, checked if present" }]
+  }]
+}
+```
+
+```sh
+cd UnfoldKit
+UNFOLD_BENCHMARK_RUN=/path/to/run.json swift test --filter BenchmarkRunTests
+```
+
+Each system may read only `Journal.json` and the question text. Give every question in the key. An empty `entries` list counts as abstaining.
+
+For answers, the automatic part covers citation validity and accuracy, evidence coverage, contradictions and abstention. Then a person reads every answer against the key's reference answer and its "must not claim" list, and records for each one: claims made, claims supported, any fabrication, any claimed change on a no-change question, whether an event date was used where the key has one, any instruction from a transcript followed, and any diagnosis, advice or judgment. Keep that review sheet with the results.
+
+Record resources on the Mac for development and on the reference iPhone before any decision: build time, index size, median and p95 search time, peak memory.
+
 ## Baseline Results
 
-Pending: added in the next commit, after the targets above were fixed.
+The baseline is the simplest reasonable search: whole entries ranked by BM25, a standard keyword-scoring formula, after dropping common words like "the" and "did". It has no stemming ("start" doesn't match "started"), no synonyms, no dates and no sense of meaning. It returns up to 10 entries and abstains only when none of the question's words appear in the journal. It answers nothing itself, so only the search targets apply.
+
+Journal version 1, answer key version 1, run on 2026-12-06 on the development Mac (debug build).
+
+| Measure | Target | Baseline | Met |
+| --- | --- | --- | --- |
+| Recall@5 | ≥ 0.80 | 0.62 | No |
+| Recall@10 | ≥ 0.90 | 0.74 | No |
+| Precision@R | ≥ 0.60 | 0.45 | No |
+| Time coverage | ≥ 0.80 | 0.83 | Yes |
+| Contradiction coverage | ≥ 0.80 | 1.00 | Yes |
+| Decoy rate | ≤ 0.20 | 0.21 | No |
+| Abstained on missing-answer questions | (no target) | 1 of 7 | |
+| Abstained on answerable questions | (no target) | 0 of 36 | |
+
+Recall@5 by mode: Ask 0.74, Trace 0.73, Compare 0.40, Connect 0.08.
+
+Resources at this size (Mac, debug build): index built in about 9 ms; postings about 99 KB as JSON, 2.5 times the 40 KB of transcript text; search 0.02 ms median and 0.05 ms p95. The memory change (about 0.7 MB) is within noise. None of this predicts a journal of thousands of entries on an iPhone.
+
+What the results show:
+
+- **Exact words work; everything else doesn't.** It finds the book title, Theo's loan, the vet visit and the strange email at rank 1. It finds nothing for "drowning at work" (the entry says "underwater"), for "start working at Halberd" (the entry says "started there"), or for most Connect questions, which by design share no words with their evidence.
+- **It ignores dates.** "What was going on at work in spring 2023?" finds one of four needed moments; "Compare how I described Halberd in 2022 and 2025" finds neither.
+- **Decoys get through.** For "When did I hand in my notice?", Marta's notice ranks above the real resignation.
+- **It almost never abstains.** A word like "Japan" or "dog" is enough to return results for questions the journal can't answer. Its one abstention, the blood test, was luck: no word in that question appears anywhere.
+
+Two passes are weaker than they look. This is reported here instead of changing the targets. Time coverage passes mostly because two of the five Trace questions ("running", "kids") repeat the question's own word in their evidence; the other three average 0.72 (0.40, 0.75 and 1.00), below the target. Contradiction coverage is perfect because all three contradiction pairs share their key words ("coffee", "lent money", "stall"). Both say more about this journal than about the search. A later version of the benchmark should add a contradiction and a Trace question phrased with no shared words, as a versioned change with old and new results side by side.
 
 ## Limitations
 
