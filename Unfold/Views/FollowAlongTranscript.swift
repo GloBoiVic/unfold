@@ -133,7 +133,7 @@ private struct TranscriptTextView: UIViewRepresentable {
             let storage = view.textStorage
             storage.beginEditing()
             if let old = marked {
-                // Put back the text color and the label tint, if any, that the mark covered.
+                // Put back the text color the mark covered.
                 for key in markAttributes.keys {
                     storage.removeAttribute(key, range: NSRange(old))
                     base.enumerateAttribute(key, in: NSRange(old)) { value, subrange, _ in

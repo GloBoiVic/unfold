@@ -173,7 +173,12 @@ struct SummaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if entry.summary == nil && !entry.summaryRequested {
+            if entry.summary == nil && !entry.summaryRequested && entry.isRetranscribing {
+                // A new transcript is coming; a summary is asked for once it's here.
+                Text("You can ask for a summary once re-transcribing finishes.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryText)
+            } else if entry.summary == nil && !entry.summaryRequested {
                 request
             } else {
                 Label("Written by on-device AI", systemImage: "apple.intelligence")

@@ -78,6 +78,9 @@ public final class Entry {
 
     public var hasWordTimings: Bool { wordTimingsData != nil }
 
+    /// A new transcript is on its way and will replace the current one.
+    public var isRetranscribing: Bool { retranscription == .requested || retranscription == .running }
+
     /// Decodes the stored timings. Empty when there are none or they can't be read.
     public var wordTimeline: WordTimeline {
         guard let data = wordTimingsData,

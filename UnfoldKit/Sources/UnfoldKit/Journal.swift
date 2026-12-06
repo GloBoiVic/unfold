@@ -75,9 +75,10 @@ public final class Journal {
     }
 
     /// Asks for a summary of a transcribed entry. Summaries are written only
-    /// on request, never automatically.
+    /// on request, never automatically. Not while re-transcribing: the new
+    /// transcript would clear the request.
     public func requestSummary(_ entry: Entry) async {
-        guard entry.status == .transcribed, !entry.summaryRequested else { return }
+        guard entry.status == .transcribed, !entry.summaryRequested, !entry.isRetranscribing else { return }
         entry.resetSummary()
         entry.summaryRequested = true
         try? context.save()

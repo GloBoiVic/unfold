@@ -154,8 +154,4 @@ nonisolated public struct QuoteRange: Codable, Hashable, Sendable {
         guard let start = lower.samePosition(in: text), let stop = upper.samePosition(in: text) else { return nil }
         return start..<stop
     }
-
-    public func overlapLength(with other: QuoteRange) -> Int {
-        max(0, min(end, other.end) - max(location, other.location))
-    }
 }

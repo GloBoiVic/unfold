@@ -62,6 +62,19 @@ struct SummaryPipelineTests {
         #expect(summarizer.requests.count == 1)
     }
 
+    @Test("A summary can't be requested while a new transcript is on its way")
+    func notWhileRetranscribing() async throws {
+        let summarizer = FakeSummarizer()
+        let (journal, _) = try makeJournal(summarizer: summarizer)
+        let entry = try transcribedEntry(in: journal, requested: false)
+        entry.retranscription = .running
+        try journal.context.save()
+
+        await journal.requestSummary(entry)
+        #expect(!entry.summaryRequested)
+        #expect(summarizer.requests.isEmpty)
+    }
+
     @Test("A summary can't be requested before there is a transcript")
     func needsTranscript() async throws {
         let summarizer = FakeSummarizer()
