@@ -4,3 +4,10 @@ DerivedData/
 .build/
 .swiftpm/
 *.xcresult
+*.xcodeproj/xcuserdata/
+.env
+.env.*
+!.env.example
+.claude/worktrees/
+.orca/
+.vk-review/

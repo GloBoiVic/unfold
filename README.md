@@ -8,6 +8,7 @@ Everything runs on the device: recording, transcription and organizing (Apple's 
 
 - `Unfold/` – the iPhone app (SwiftUI screens, recorder, player)
 - `UnfoldKit/` – logic and storage as a Swift package, tested on the Mac
+- `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback
 - `scripts/test.sh` – privacy check plus logic tests
 
 ## Requirements
@@ -25,3 +26,19 @@ UNFOLD_MODEL_EVAL=1 ./scripts/test.sh     # also measures the on-device model ag
 The evaluation needs Apple Intelligence turned on for this Mac. Add `UNFOLD_EVAL_REPORT=/path/report.md` to save a per-entry report.
 
 All test data is fictional.
+
+## Working on Unfold
+
+- `docs/BRIEF.md` – what Unfold does, its scope and the product decisions so far
+- `AGENTS.md` – rules for anyone (person or coding agent) changing the code: privacy non-negotiables, verification, review and merge policy
+- `docs/test-journal.md` – the fictional test journal used to measure organizing
+
+Once per clone, turn on the guard that refuses force-pushes and direct pushes to `main`:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+## License
+
+MIT. See `LICENSE`. Parts adapted from DailyVox are credited in `THIRD_PARTY_NOTICES.md`.
