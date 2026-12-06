@@ -67,4 +67,4 @@ Prompts, mood tracking, streaks, reminders, health data, cloud sync, subscriptio
 - 2026-10-19: add a short phrase per labeled passage; label names are fixed (PR #14, issue #12).
 - 2026-10-24: keep raw transcripts with filler words (issue #35).
 - Sharing an entry through the share sheet is the one allowed way data leaves the app (PR #34).
-- 2026-12-05: the repository is public as `GloBoiVic/unfold`, with no license (all rights reserved).
+- 2026-12-05: the repository is public as `GloBoiVic/unfold`, under the MIT License.

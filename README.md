@@ -41,4 +41,4 @@ git config core.hooksPath .githooks
 
 ## License
 
-The source is public for reference. No license is granted: all rights reserved.
+MIT. See `LICENSE`. Parts adapted from DailyVox are credited in `THIRD_PARTY_NOTICES.md`.
