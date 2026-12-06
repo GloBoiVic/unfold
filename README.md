@@ -51,6 +51,7 @@ All test data is fictional. Checks that need Apple's speech or language models, 
 - `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback, and the types it shares with the app
 - `scripts/` – `test.sh` and the privacy check, `check-privacy.sh`
 - `docs/BRIEF.md` – product direction, scope and decisions
+- `docs/research/` – research notes, including the journal memory benchmark (`evaluation.md`)
 - `AGENTS.md` – rules for anyone, person or coding agent, changing the code
 
 ## About This Project
