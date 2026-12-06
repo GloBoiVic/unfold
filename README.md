@@ -5,7 +5,7 @@ Your private space to think out loud.
 Unfold is a private, open-source, voice-first notebook for iPhone. Record a thought, a journal entry or an idea; Unfold saves it, transcribes it on the device and keeps your words and audio together so you can listen, read along, share an entry or hand the transcript to another tool.
 
 - One tap to record. Recording keeps going in the background, with a Live Activity on the lock screen and in the Dynamic Island.
-- On-device transcription with word timings, so the transcript follows along as you listen.
+- On-device transcription with word timings, so the transcript follows along as you listen. Each recording is saved before it is transcribed, and work interrupted by a crash or a closed app resumes on the next launch. Older entries can be re-transcribed.
 - Lock screen, Control Center and Dynamic Island playback controls.
 - An optional summary of an entry by Apple's on-device model, only when you ask for one. Your transcript is never changed.
 - Share an entry through the iOS share sheet as Markdown, optionally with the audio.

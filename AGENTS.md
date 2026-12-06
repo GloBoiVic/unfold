@@ -21,7 +21,7 @@ The product owner makes product, scope and consequential risk decisions. Make or
 | `README.md` | What Unfold does, privacy, build, and the code layout |
 | `docs/BRIEF.md` | Product direction, scope and decisions |
 
-Each fact lives in one of these three files; link to it rather than repeating it. When documentation and implementation disagree, investigate. Correct outdated documentation without silently changing established requirements.
+Each fact lives in one place: these two files or this one. Link to it rather than repeating it. When documentation and implementation disagree, investigate. Correct outdated documentation without silently changing established requirements.
 
 ## Workflow
 
