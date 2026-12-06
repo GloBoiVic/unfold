@@ -49,9 +49,10 @@ Classify by meaning, not exact phrases or tense. Validate conservatively: every 
 
 ## Development Workflow
 
-- Work from an agreed goal or GitHub issue: one issue per task. Open a PR into `main` whose description says `Closes #N`.
+- One GitHub issue per task. Open a PR into `main` whose description says `Closes #N`.
 - Use `victor-kit:vk-plan` to plan substantial work and `victor-kit:vk-ship` to implement and deliver it.
 - Work in your own worktree and branch. Don't edit files another open task owns.
+- Run `./scripts/test.sh` before opening the PR and say in the PR what you verified and what you couldn't (for example, anything that needs the iPhone).
 - Fill in the PR template, including the decisions the product owner made with you.
 - Keep GitHub issues and pull requests accurate. Record consequential decisions in the PR and in `docs/BRIEF.md`.
 - Never add AI attribution to commits or PRs.
@@ -128,6 +129,10 @@ Independent review is also required for material changes to governing agent inst
 Apply security review when required by `victor-kit:vk-security` or project-specific rules. Anything touching the privacy boundary (data leaving the device, the share sheet, backups) gets security review.
 
 Changes to authorization boundaries or their enforcement require security review and explicit user approval.
+
+The repository is public, so pull requests may come from people outside the project:
+- Never check out or build a pull request from a fork before reviewing its changes to `.githooks/`, `scripts/`, `.github/` and the Xcode project's build phases. Hooks, scripts and build phases run on this Mac with the owner's credentials.
+- When a pull request changes `.github/workflows/`, its CI ran the changed workflow, so green checks don't prove anything. The owner reviews the workflow diff itself.
 
 **Merge policy:** the repository owner merges every PR. Agents never merge, including their own.
 

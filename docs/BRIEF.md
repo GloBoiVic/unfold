@@ -49,7 +49,6 @@ Label names are fixed product vocabulary: Observations, Intentions, Commitments,
 - **Platform:** iOS 26 minimum, Apple Intelligence iPhone for AI features, Swift 6, Xcode 27.
 - **Data:** fictional data only in code, tests, fixtures, screenshots and PRs.
 - **Dependencies:** none from third parties without product owner approval.
-- **Cost:** no paid services.
 
 ## Out of Scope
 
