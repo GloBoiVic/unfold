@@ -173,13 +173,12 @@ struct SummaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Written by on-device AI", systemImage: "apple.intelligence")
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
-
             if entry.summary == nil && !entry.summaryRequested {
                 request
             } else {
+                Label("Written by on-device AI", systemImage: "apple.intelligence")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
                 progress
             }
         }
