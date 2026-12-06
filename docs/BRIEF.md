@@ -24,7 +24,7 @@ The intended user is the product owner, who uses Unfold for personal journaling,
 - Each recording is its own entry, written to disk and saved before any processing. Recording continues in the background, with a Live Activity on the lock screen and in the Dynamic Island.
 - On-device transcription (Apple SpeechAnalyzer) of the saved file, with word timings. Interrupted work resumes on the next launch, with a retry limit. Older entries can be re-transcribed.
 - Playback with the transcript following along, a pinned player, and lock screen, Control Center and Dynamic Island controls.
-- A summary of an entry by the on-device model (Foundation Models, `SystemLanguageModel.default`), only when the person asks for one. It is labeled as written by on-device AI and never replaces the transcript.
+- A summary of an entry by the on-device model (Foundation Models, `SystemLanguageModel`), only when the person asks for one. It is labeled as written by on-device AI and never replaces the transcript.
 - Sharing one entry through the iOS share sheet: the raw transcript as Markdown, optionally with the audio.
 - Face ID lock, an Appearance setting, and a check that speech and the on-device model are available.
 
@@ -42,7 +42,7 @@ Not approved for implementation until the product owner has used the simplified 
 - One-tap transcript copying.
 - Multi-entry export.
 
-Later, only if use shows a need: adjustable playback speed, skip controls, timestamped bookmarks, quick recording from Shortcuts, widgets or Control Center, manual transcript corrections, sharing selected passages, audio imports, calendar navigation, written notes on recordings, a Mac companion, optional sync.
+Later, only if use shows a need: adjustable playback speed, skip controls, timestamped bookmarks, quick recording from Shortcuts, widgets or Control Center, manual transcript corrections, sharing selected passages, audio imports, calendar navigation, written notes on recordings, a Mac companion, optional sync (which would need a privacy decision first: today nothing syncs and Unfold has no network code).
 
 Deferred, not rejected: user-created collections (journaling and creative notes may eventually want separate spaces), and a full-journal export and import. iPhone backups keep the journal safe today, but the long-term goal is that the person can take their whole journal (recordings, transcripts and metadata) out of Unfold in an open format.
 

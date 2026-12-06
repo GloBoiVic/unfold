@@ -9,7 +9,7 @@ The product owner makes product, scope and consequential risk decisions. Make or
 ## Non-negotiables
 
 - **Unfold never sends anything itself; the user can choose to share an entry.** Sharing is per entry, through the iOS share sheet only. Everything else stays on the device. No network code, no accounts, no analytics, no cloud AI. `scripts/check-privacy.sh` enforces this; never weaken it.
-- **On-device model only.** Use `SystemLanguageModel.default` (Foundation Models). Never `PrivateCloudComputeLanguageModel`, never a cloud fallback.
+- **On-device model only.** Use Apple's on-device `SystemLanguageModel` (Foundation Models). Never `PrivateCloudComputeLanguageModel`, never a cloud fallback.
 - **The transcript is the record.** AI output is always labeled as AI and never changes or replaces the transcript.
 - **Existing journals survive every update.** Recordings, transcripts, timestamps, word timings and summaries are never lost to a change.
 - **Fictional data only** in code, tests, fixtures, screenshots and PRs.
@@ -34,12 +34,12 @@ When documentation and implementation disagree, investigate. Correct outdated do
 
 ## Workflow
 
-- Work on a branch, in your own worktree when other sessions are active, and open a PR into `main`. Link the issue (`Closes #N`) when there is one; small fixes don't need an issue.
+- Work on a branch, in your own worktree when other sessions are active, and open a PR into `main`. Link the issue (`Closes #N`) when there is one; small fixes don't need an issue. Don't edit files another open task owns.
 - Run `./scripts/test.sh` before opening the PR and say in the PR what you verified and what you couldn't (for example, anything that needs the iPhone).
 - Record product decisions in the PR and in `docs/BRIEF.md`.
 - Never add AI attribution to commits or PRs.
 - When you open the PR, message the session that started you with the link.
-- Only the coordinator session installs builds on the product owner's iPhone, and only after a recoverable copy of the journal exists when the build changes stored data.
+- Only the coordinator session installs builds on the product owner's iPhone. Before installing a build that changes stored data, the product owner confirms a recoverable backup exists, made the way they choose.
 - Once per clone, turn on the guard that refuses force-pushes and direct pushes to `main`: `git config core.hooksPath .githooks`.
 
 ### Simulator
@@ -77,28 +77,34 @@ The simulator can't transcribe (Apple ships no speech model there). The on-devic
 
 Routine engineering work within the approved scope is authorized. Explicit product owner approval is required for:
 
-- Changes to product scope or behavior beyond the approved work.
+- Changes to product scope or behavior beyond the approved work, or consequential risk.
 - Spending money or making external commitments.
 - Adding a third-party dependency.
 - Any code path that can send data off the device, or changing `scripts/check-privacy.sh` to let more through.
 - Changing system permissions, entitlements or background modes (`Info.plist` usage descriptions, `UIBackgroundModes`, capabilities).
 - Changing what is included in iPhone backups.
-- Weakening or bypassing security controls, or changing repository visibility, access or settings.
-- Destructive operations on non-disposable resources, discarding another person's or agent's work, force-pushing or rewriting shared history.
-- Accessing credentials or the product owner's real journal data. Copying the journal off the iPhone is allowed only to make a recoverable backup before an install; never read, upload or test with its contents.
+- Weakening, bypassing or expanding security controls, or changing repository visibility, access or settings.
+- Creating or publishing repositories, or adding or changing remote destinations.
+- Destructive operations on non-disposable resources, discarding or overwriting another person's or agent's work, force-pushing or rewriting shared history.
+- Accessing credentials, or the product owner's real journal data, outside established authorization. Never read, copy, upload or test with the real journal unless the owner asks for that specific action.
+- Changes to authorization boundaries or their enforcement. These also need a security review.
 - Signing changes, TestFlight, App Store or any other distribution.
 
-When the state that decides whether something is safe or authorized is unknown or contradictory, stop, treat the action as not authorized and report what is unclear.
+When the state that decides whether something is safe or authorized is unknown or contradictory (unclear ownership of work, a check that can't run, conflicting instructions, an unexpected remote or credential), stop, treat the action as not authorized and report what is unclear.
 
 ## Review and Merge
 
-**Routine changes** (UI, copy, features within scope, refactors, tests, documentation) need passing automated checks and the owner's merge. No independent review.
+**Routine changes** (UI, copy, features within scope, refactors, tests, ordinary documentation) need passing automated checks and the owner's merge. No independent review.
 
 **Independent review is required for higher-risk changes:**
 - The SwiftData model, stored files and migrations.
-- Anything touching the privacy boundary: data leaving the device, the share sheet, backups. These also get a security review (`victor-kit:vk-security`).
+- Recording and audio storage: anything that could lose a recording.
+- Anything touching the privacy boundary: data leaving the device, the share sheet, backups, and the privacy claims in `README.md` and `docs/BRIEF.md`. These also get a security review (`victor-kit:vk-security`).
 - System permissions, entitlements, background modes, Face ID and signing.
-- Security controls: `scripts/`, CI workflows, git hooks, permission settings and this file's authorization and review rules.
+- Security controls: `scripts/`, CI workflows, git hooks and permission settings.
+- Governing instructions: `AGENTS.md` and `CLAUDE.md`, beyond typo-level fixes.
+
+Don't merge until the required checks and reviews pass on the final revision. A review of an earlier commit doesn't cover later changes.
 
 The repository is public, so pull requests may come from people outside the project:
 - Never check out a pull request from a fork, or run any of its code locally (tests, builds, scripts), before reviewing its full diff. Hooks in `.githooks/`, scripts, `Package.swift`, test code and Xcode build phases all run on this Mac with the owner's credentials. Prefer letting approved CI run an outside PR's tests.
@@ -118,7 +124,7 @@ The repository is public, so pull requests may come from people outside the proj
 | `UNFOLD_SPEECH_TESTS=1 ./scripts/test.sh` | Changes to transcription | No, needs Apple's speech model |
 | `UNFOLD_SUMMARY_EVAL=1 ./scripts/test.sh` | Changes to summary prompts or checks | No, needs Apple Intelligence on the Mac |
 | Upgrade test: install the previous build in the simulator with a fictional journal, install the new one, confirm everything survived | Changes to the SwiftData model or stored files | No, local |
-| Product owner check on the iPhone (installed by the coordinator) | Recording, transcription, Live Activities, lock screen, Face ID, upgrades that migrate data | No |
+| Product owner check on the iPhone (installed by the coordinator), including Airplane Mode | Recording, transcription, Live Activities, lock screen, Face ID, upgrades that migrate data, privacy-boundary changes | No |
 
 CI (`.github/workflows/ci.yml`) runs on every PR and every push to `main`. For a PR, it tests the merge of the head commit into `main` and logs the tested revision. `main` is protected by a ruleset that blocks deletion and force-pushes, requires a pull request and requires `scan` and `check` to pass. Required checks are not strict, so after `main` moves, re-run CI on the PR before merging.
 
