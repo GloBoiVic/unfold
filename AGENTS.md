@@ -133,6 +133,7 @@ Changes to authorization boundaries or their enforcement require security review
 The repository is public, so pull requests may come from people outside the project:
 - Never check out or build a pull request from a fork before reviewing its changes to `.githooks/`, `scripts/`, `.github/` and the Xcode project's build phases. Hooks, scripts and build phases run on this Mac with the owner's credentials.
 - When a pull request changes `.github/workflows/`, its CI ran the changed workflow, so green checks don't prove anything. The owner reviews the workflow diff itself.
+- CI for any pull request from outside contributors waits for the owner's approval (repository setting, product owner decision 2026-12-05).
 
 **Merge policy:** the repository owner merges every PR. Agents never merge, including their own.
 
