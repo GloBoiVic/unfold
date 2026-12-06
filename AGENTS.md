@@ -30,7 +30,7 @@ Each fact lives in one place: these two files or this one. Link to it rather tha
 - Record product decisions in the PR and in `docs/BRIEF.md`.
 - Never add AI attribution to commits or PRs.
 - If another session started you, message it the PR link.
-- Install a build on the product owner's iPhone only when they ask for it in your session. Subagents and delegated tasks never install. Before installing a build that changes stored data, the product owner confirms a recoverable backup exists, made the way they choose.
+- Install a build on the product owner's iPhone only when they ask for that install in your session, for example "install the latest version on my phone". Each request covers one install. Subagents and delegated tasks never install. Before installing a build that changes stored data, the product owner confirms a recoverable backup exists, made the way they choose.
 - Once per clone, turn on the guard that refuses force-pushes and direct pushes to `main`: `git config core.hooksPath .githooks`.
 
 ### Simulator
