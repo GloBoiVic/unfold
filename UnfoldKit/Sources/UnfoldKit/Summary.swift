@@ -1,9 +1,9 @@
 import Foundation
 
-/// Where an entry is in the summary step, which runs after transcription and
-/// doesn't depend on organizing.
+/// Where an entry is in the summary step. Summaries are written only after
+/// the person asks for one (`Entry.summaryRequested`).
 nonisolated public enum SummaryStatus: String, Codable, Sendable, CaseIterable {
-    /// Waiting to be summarized once a transcript exists.
+    /// Not written yet: waiting for a request, or requested and queued.
     case pending
     case summarizing
     case summarized
@@ -35,10 +35,8 @@ nonisolated public struct SummaryRequest: Sendable, Equatable {
 }
 
 /// Writes summaries. The real one uses Apple's on-device model; tests use a fake.
-/// Errors are reported as `ExtractionError`, like organizing.
+/// Errors are reported as `ModelError`.
 public protocol Summarizing {
-    /// Bump when prompts or rules change, so older summaries are written again.
-    var summaryVersion: Int { get }
     /// How many tokens of transcript one request may hold.
     var sectionTokenBudget: Int { get }
     func availability() -> ModelAvailability
@@ -54,9 +52,8 @@ public struct SummaryResult: Sendable, Equatable {
     public var stats: SummaryStats
 }
 
-/// Counts from writing one summary, kept so a short summary can be explained
-/// without showing any journal text.
-nonisolated public struct SummaryStats: Codable, Hashable, Sendable {
+/// Counts from writing one summary, for the evaluation's report. Not stored.
+nonisolated public struct SummaryStats: Hashable, Sendable {
     public var words = 0
     /// Most sentences the summary may have.
     public var target = 0
@@ -129,7 +126,7 @@ public struct EntrySummarizer {
                     result = SummaryResult(text: kept.joined(separator: " "), isPartial: false, stats: stats)
                 }
                 // Otherwise nothing held up; shorter notes on smaller parts often do.
-            } catch let error as ExtractionError where error == .declined || error == .sectionTooLong {
+            } catch let error as ModelError where error == .declined || error == .sectionTooLong {
                 // Fall through to parts, so one sensitive passage doesn't cost the whole summary.
             }
         }
@@ -167,7 +164,7 @@ public struct EntrySummarizer {
             )
             if !notes.isEmpty { paragraphs.append(notes.joined(separator: " ")) }
         }
-        guard !paragraphs.isEmpty else { throw stats.declinedParts > 0 ? ExtractionError.declined : SummaryError.nothingFaithful }
+        guard !paragraphs.isEmpty else { throw stats.declinedParts > 0 ? ModelError.declined : SummaryError.nothingFaithful }
 
         let isPartial = stats.declinedParts > 0
         let noteSentences = paragraphs.reduce(0) { $0 + Sectioning.sentenceRanges(in: $1).count }
@@ -181,7 +178,7 @@ public struct EntrySummarizer {
                 if !kept.isEmpty {
                     return SummaryResult(text: kept.joined(separator: " "), isPartial: isPartial, stats: combined)
                 }
-            } catch let error as ExtractionError where error == .declined || error == .sectionTooLong {
+            } catch let error as ModelError where error == .declined || error == .sectionTooLong {
                 // The notes are already checked; they stand in for the combined summary.
             }
         }
@@ -197,7 +194,7 @@ public struct EntrySummarizer {
             let note = try await ask(SummaryRequest(kind: .part, text: text, sentences: count...count))
             notes += Self.check(note, against: locator.text, maxSentences: count, stats: &stats, dropped: drop)
             return
-        } catch let error as ExtractionError where error == .declined || error == .sectionTooLong {
+        } catch let error as ModelError where error == .declined || error == .sectionTooLong {
             let halves = Sectioning.halves(of: section, sentences: sentences)
             guard depth < Self.maximumSplitDepth, halves.count == 2 else {
                 stats.declinedParts += 1

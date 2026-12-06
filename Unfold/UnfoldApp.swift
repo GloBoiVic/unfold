@@ -22,7 +22,6 @@ struct UnfoldApp: App {
                 container: container,
                 audio: try AudioStore.appDefault(),
                 transcriber: SpeechAnalyzerTranscriber(),
-                extractor: FoundationModelsExtractor(),
                 summarizer: FoundationModelsSummarizer()
             )
             // Files from a share the app quit in the middle of; nothing is sharing yet.
@@ -40,7 +39,7 @@ struct UnfoldApp: App {
     }
 
     /// Apple Intelligence can finish downloading while the app is open.
-    /// Check now and then so waiting entries are summarized and organized without a relaunch.
+    /// Check now and then so requested summaries waiting for it are written without a relaunch.
     private func resumeWhenModelIsReady() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
@@ -88,7 +87,7 @@ struct UnfoldApp: App {
     }
 }
 
-/// Asks iOS for a little extra time so transcribing, summarizing or organizing can finish
+/// Asks iOS for a little extra time so transcribing or summarizing can finish
 /// if the person switches apps. Unfinished work resumes on next launch either way.
 final class BackgroundTime {
     private var identifier: UIBackgroundTaskIdentifier = .invalid

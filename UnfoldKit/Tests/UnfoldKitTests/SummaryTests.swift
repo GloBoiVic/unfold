@@ -5,61 +5,94 @@ import Testing
 
 private let fictionalTranscript = "I repainted the garden gate this morning. Maybe I'll ask Ana about the hedge."
 
-/// A transcribed entry that hasn't been summarized yet.
-private func transcribedEntry(in journal: Journal, text: String = fictionalTranscript) throws -> Entry {
+/// A transcribed entry without a summary. `requested` marks it as asked for.
+private func transcribedEntry(in journal: Journal, text: String = fictionalTranscript, requested: Bool = true) throws -> Entry {
     let entry = try makeSavedEntry(in: journal)
     entry.transcript = text
     entry.status = .transcribed
+    entry.summaryRequested = requested
     try journal.context.save()
     return entry
 }
 
 @Suite("Summary step")
 struct SummaryPipelineTests {
-    @Test("A transcribed entry is summarized automatically, and its transcript is untouched")
-    func summarizesAfterTranscription() async throws {
+    @Test("A new entry is transcribed but never summarized until the person asks")
+    func onlyOnRequest() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.summaryVersion = 3
         summarizer.onSummarize = { _ in "I repainted the garden gate." }
         let (journal, _) = try makeJournal(transcriber: FakeTranscriber([.success(fictionalTranscript)]), summarizer: summarizer)
         let entry = try makeSavedEntry(in: journal)
 
         await journal.processPending()
+        await journal.processPending()
+        #expect(entry.status == .transcribed)
+        #expect(entry.summary == nil)
+        #expect(!entry.summaryRequested)
+        #expect(summarizer.requests.isEmpty)
 
+        await journal.requestSummary(entry)
+        #expect(entry.summaryRequested)
         #expect(entry.summaryStatus == .summarized)
         #expect(entry.summary == "I repainted the garden gate.")
-        #expect(entry.summaryVersion == 3)
         #expect(!entry.summaryIsPartial)
-        #expect(entry.summaryStats?.kept == 1)
-        #expect(journal.recentSummaryStats().map(\.stats) == [entry.summaryStats])
         #expect(entry.transcript == fictionalTranscript)
         #expect(summarizer.requests.map(\.kind) == [.entry])
     }
 
-    @Test("A summary is written even when organizing fails")
-    func independentOfOrganizing() async throws {
-        let extractor = FakeExtractor { _ in throw TestFailure() }
-        let (journal, _) = try makeJournal(extractor: extractor)
-        let entry = try transcribedEntry(in: journal)
+    @Test("Entries left waiting, failed or pending by automatic summaries are not summarized by themselves")
+    func olderStatesStayUnrequested() async throws {
+        let summarizer = FakeSummarizer()
+        let (journal, _) = try makeJournal(summarizer: summarizer)
+        let waiting = try transcribedEntry(in: journal, requested: false)
+        waiting.summaryStatus = .waitingForModel
+        let failed = try transcribedEntry(in: journal, requested: false)
+        failed.summaryStatus = .failed
+        let pending = try transcribedEntry(in: journal, requested: false)
+        try journal.context.save()
 
+        try journal.recoverInterruptedWork()
         await journal.processPending()
+        #expect(summarizer.requests.isEmpty)
+        #expect(!journal.hasEntriesWaitingForModel)
+        #expect([waiting, failed, pending].allSatisfy { $0.summary == nil })
 
-        #expect(entry.analysisStatus == .failed)
-        #expect(entry.summaryStatus == .summarized)
-        #expect(entry.summary != nil)
+        await journal.requestSummary(failed)
+        #expect(failed.summaryStatus == .summarized)
+        #expect(summarizer.requests.count == 1)
     }
 
-    @Test("Organizing still runs when summaries can't")
-    func organizingIndependentOfSummary() async throws {
+    @Test("A summary can't be requested while a new transcript is on its way")
+    func notWhileRetranscribing() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.onSummarize = { _ in throw ExtractionError.busy }
         let (journal, _) = try makeJournal(summarizer: summarizer)
-        let entry = try transcribedEntry(in: journal)
+        let entry = try transcribedEntry(in: journal, requested: false)
+        entry.retranscription = .running
+        try journal.context.save()
 
+        await journal.requestSummary(entry)
+        #expect(!entry.summaryRequested)
+        #expect(summarizer.requests.isEmpty)
+
+        // A failed attempt that will be retried by itself still counts; one out of attempts doesn't.
+        entry.retranscription = .failed
+        entry.retranscriptionAttempts = 1
+        #expect(entry.isRetranscribing)
+        entry.retranscriptionAttempts = Journal.maxAutomaticAttempts
+        #expect(!entry.isRetranscribing)
+    }
+
+    @Test("A summary can't be requested before there is a transcript")
+    func needsTranscript() async throws {
+        let summarizer = FakeSummarizer()
+        let (journal, _) = try makeJournal(transcriber: FakeTranscriber([.failure(TestFailure())]), summarizer: summarizer)
+        let entry = try makeSavedEntry(in: journal)
         await journal.processPending()
+        #expect(entry.status == .failed)
 
-        #expect(entry.summaryStatus == .pending)
-        #expect(entry.analysisStatus == .analyzed)
+        await journal.requestSummary(entry)
+        #expect(!entry.summaryRequested)
+        #expect(summarizer.requests.isEmpty)
     }
 
     @Test("When the on-device model is unavailable, summaries wait without using attempts, then resume")
@@ -86,7 +119,7 @@ struct SummaryPipelineTests {
     @Test("If the model goes away mid-run, the summary waits for it instead of failing")
     func modelGoesAway() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.onSummarize = { _ in throw ExtractionError.modelUnavailable("Model removed.") }
+        summarizer.onSummarize = { _ in throw ModelError.modelUnavailable("Model removed.") }
         let (journal, _) = try makeJournal(summarizer: summarizer)
         let entry = try transcribedEntry(in: journal)
 
@@ -98,7 +131,7 @@ struct SummaryPipelineTests {
     @Test("A busy model puts the entry back without using an attempt")
     func busyModel() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.onSummarize = { _ in throw ExtractionError.busy }
+        summarizer.onSummarize = { _ in throw ModelError.busy }
         let (journal, _) = try makeJournal(summarizer: summarizer)
         let entry = try transcribedEntry(in: journal)
 
@@ -135,7 +168,7 @@ struct SummaryPipelineTests {
     @Test("An entry the model declines fails once, without automatic retries, and Retry tries again")
     func declinedEntry() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.onSummarize = { _ in throw ExtractionError.declined }
+        summarizer.onSummarize = { _ in throw ModelError.declined }
         let (journal, _) = try makeJournal(summarizer: summarizer)
         let entry = try transcribedEntry(in: journal)
 
@@ -159,7 +192,7 @@ struct SummaryPipelineTests {
             try journal.delete(entry)
             return "I repainted the garden gate."
         }
-        let other = Journal(container: journal.container, audio: journal.audio, transcriber: FakeTranscriber(), extractor: FakeExtractor(), summarizer: summarizer)
+        let other = Journal(container: journal.container, audio: journal.audio, transcriber: FakeTranscriber(), summarizer: summarizer)
 
         await other.processPending()
         #expect(try journal.context.fetchCount(FetchDescriptor<Entry>()) == 0)
@@ -229,49 +262,20 @@ struct SummaryRecoveryTests {
         #expect(entry.transcript == fictionalTranscript)
     }
 
-    @Test("Summaries written by an older version are written again, keeping the old one until replaced")
-    func outdatedVersion() async throws {
+    @Test("Updating the app never rewrites an existing summary")
+    func existingSummaryKept() async throws {
         let summarizer = FakeSummarizer()
-        summarizer.summaryVersion = 2
         let (journal, _) = try makeJournal(summarizer: summarizer)
-        let entry = try transcribedEntry(in: journal)
+        let entry = try transcribedEntry(in: journal, requested: false)
         entry.summary = "An older summary."
         entry.summaryStatus = .summarized
-        entry.summaryVersion = 1
         try journal.context.save()
 
         try journal.recoverInterruptedWork()
-        #expect(entry.summaryStatus == .pending)
+        await journal.processPending()
         #expect(entry.summary == "An older summary.")
-
-        summarizer.onSummarize = { _ in "I repainted the garden gate." }
-        await journal.processPending()
-        #expect(entry.summary == "I repainted the garden gate.")
-        #expect(entry.summaryVersion == 2)
-    }
-
-    @Test("Re-transcribing clears the old summary and writes one from the new text")
-    func resetOnRetranscribe() async throws {
-        let newText = "New fictional transcript about the yard and the shed."
-        let summarizer = FakeSummarizer()
-        let (journal, _) = try makeJournal(transcriber: FakeTranscriber([.success(newText)]), summarizer: summarizer)
-        let entry = try transcribedEntry(in: journal)
-        await journal.processPending()
-        #expect(entry.summary == "I repainted the garden gate this morning.")
-
-        // Re-transcribing pauses before summarizing, so the reset is visible.
-        summarizer.modelAvailability = .unavailable("Not ready.")
-        await journal.retranscribe(entry)
-        #expect(entry.transcript == newText)
-        #expect(entry.summary == nil)
-        #expect(entry.summaryStats == nil)
-        #expect(entry.summaryStatus == .waitingForModel)
-        #expect(entry.summaryAttempts == 0)
-
-        summarizer.modelAvailability = .available
-        await journal.processPending()
-        #expect(entry.summary == newText)
-        #expect(summarizer.requests.last?.text == newText)
+        #expect(entry.summaryStatus == .summarized)
+        #expect(summarizer.requests.isEmpty)
     }
 }
 
@@ -287,13 +291,13 @@ enum PreSummarySchema {
         var statusRaw: String
         var failureReason: String?
         var transcriptionAttempts: Int
-        var analysisStatusRaw: String = AnalysisStatus.pending.rawValue
+        var analysisStatusRaw: String = LegacyAnalysisStatus.pending.rawValue
         var analysisAttempts: Int = 0
         var analysisFailureReason: String?
         var analysisVersion: Int = 0
         var analyzedAt: Date?
-        var passages: [Passage] = []
-        var themes: [EntryTheme] = []
+        var passages: [LegacyPassage] = []
+        var themes: [LegacyEntryTheme] = []
         var declinedSectionCount: Int = 0
         @Attribute(.externalStorage) var wordTimingsData: Data?
         var retranscriptionRaw: String?
@@ -324,13 +328,13 @@ enum PreSummaryStatsSchema {
         var statusRaw: String
         var failureReason: String?
         var transcriptionAttempts: Int
-        var analysisStatusRaw: String = AnalysisStatus.pending.rawValue
+        var analysisStatusRaw: String = LegacyAnalysisStatus.pending.rawValue
         var analysisAttempts: Int = 0
         var analysisFailureReason: String?
         var analysisVersion: Int = 0
         var analyzedAt: Date?
-        var passages: [Passage] = []
-        var themes: [EntryTheme] = []
+        var passages: [LegacyPassage] = []
+        var themes: [LegacyEntryTheme] = []
         var declinedSectionCount: Int = 0
         @Attribute(.externalStorage) var wordTimingsData: Data?
         var retranscriptionRaw: String?
@@ -357,8 +361,8 @@ enum PreSummaryStatsSchema {
 
 @Suite("Migrating journals from before summaries")
 struct SummaryMigrationTests {
-    @Test("A journal saved before summaries opens intact, and its entries are summarized on first launch")
-    func oldStoreOpensAndSummarizes() async throws {
+    @Test("A journal saved before summaries opens intact, and nothing is summarized unasked")
+    func oldStoreOpens() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("UnfoldTests-\(UUID().uuidString).store")
         defer { try? FileManager.default.removeItem(at: url) }
         let id = UUID()
@@ -371,9 +375,9 @@ struct SummaryMigrationTests {
                 configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
             )
             let entry = PreSummarySchema.Entry(id: id, transcript: transcript)
-            entry.analysisStatusRaw = AnalysisStatus.analyzed.rawValue
+            entry.analysisStatusRaw = LegacyAnalysisStatus.analyzed.rawValue
             entry.analysisVersion = 1
-            entry.passages = [Passage(kind: .reportedAction, quote: "I sanded the hull on Saturday", range: quote)]
+            entry.passages = [LegacyPassage(kind: .reportedAction, quote: "I sanded the hull on Saturday", range: quote)]
             entry.wordTimingsData = timings
             old.mainContext.insert(entry)
             try old.mainContext.save()
@@ -383,21 +387,16 @@ struct SummaryMigrationTests {
         let entry = try #require(try container.mainContext.fetch(FetchDescriptor<Entry>()).first)
         #expect(entry.id == id)
         #expect(entry.transcript == transcript)
-        #expect(entry.analysisStatus == .analyzed)
-        #expect(entry.passages.first?.range == quote)
         #expect(entry.wordTimingsData == timings)
         #expect(entry.summary == nil)
-        #expect(entry.summaryStatus == .pending)
+        #expect(!entry.summaryRequested)
 
-        let extractor = FakeExtractor()
-        let (journal, _) = try makeJournal(extractor: extractor, container: container)
+        let summarizer = FakeSummarizer()
+        let (journal, _) = try makeJournal(summarizer: summarizer, container: container)
         try journal.recoverInterruptedWork()
         await journal.processPending()
-        #expect(entry.summaryStatus == .summarized)
-        #expect(entry.summary == "Hal says boats like Wren just want attention.")
-        // Organizing isn't redone just because summaries arrived.
-        #expect(extractor.requests.isEmpty)
-        #expect(entry.passages.first?.range == quote)
+        #expect(entry.summary == nil)
+        #expect(summarizer.requests.isEmpty)
     }
 }
 
@@ -510,7 +509,7 @@ struct EntrySummarizerTests {
     func declinedPart() async throws {
         let fake = FakeSummarizer()
         fake.onSummarize = { request in
-            if request.text.contains("Sentence 25 ") { throw ExtractionError.declined }
+            if request.text.contains("Sentence 25 ") { throw ModelError.declined }
             return String(request.text.prefix { $0 != "." }) + "."
         }
         let result = try await EntrySummarizer(summarizer: fake).summarize(longTranscript(sentences: 60))
@@ -525,8 +524,8 @@ struct EntrySummarizerTests {
     @Test("A whole entry the model declines is retried in halves before giving up")
     func declinedWhole() async throws {
         let fake = FakeSummarizer()
-        fake.onSummarize = { _ in throw ExtractionError.declined }
-        await #expect(throws: ExtractionError.declined) {
+        fake.onSummarize = { _ in throw ModelError.declined }
+        await #expect(throws: ModelError.declined) {
             try await EntrySummarizer(summarizer: fake).summarize(fictionalTranscript)
         }
         #expect(fake.requests.first?.kind == .entry)
@@ -594,7 +593,7 @@ struct EntrySummarizerTests {
 
 @Suite("Migrating journals from the first summaries build")
 struct SummaryStatsMigrationTests {
-    @Test("A journal with first-version summaries opens, keeps them, and rewrites them after an update")
+    @Test("A journal with first-version summaries opens and keeps them unchanged")
     func firstVersionStoreOpens() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("UnfoldTests-\(UUID().uuidString).store")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -614,15 +613,13 @@ struct SummaryStatsMigrationTests {
         let container = try Persistence.makeContainer(url: url)
         let entry = try #require(try container.mainContext.fetch(FetchDescriptor<Entry>()).first)
         #expect(entry.summary == "A first-version summary.")
-        #expect(entry.summaryStats == nil)
 
         let summarizer = FakeSummarizer()
-        summarizer.summaryVersion = 2
         let (journal, _) = try makeJournal(summarizer: summarizer, container: container)
         try journal.recoverInterruptedWork()
-        #expect(entry.summary == "A first-version summary.")
         await journal.processPending()
-        #expect(entry.summary == "I repainted the garden gate this morning.")
-        #expect(entry.summaryStats != nil)
+        #expect(entry.summary == "A first-version summary.")
+        #expect(entry.summaryStatus == .summarized)
+        #expect(summarizer.requests.isEmpty)
     }
 }

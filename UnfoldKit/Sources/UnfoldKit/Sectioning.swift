@@ -22,7 +22,7 @@ public struct Section: Sendable, Equatable {
 }
 
 /// Splits long transcripts into sections that fit the model, so a long
-/// recording is organized in full instead of being cut off.
+/// recording is summarized in full instead of being cut off.
 public enum Sectioning {
     /// Sentence ranges, using Apple's NaturalLanguage tokenizer.
     public static func sentenceRanges(in text: String) -> [QuoteRange] {
@@ -53,36 +53,6 @@ public enum Sectioning {
             start = stop + 1
         }
         return result
-    }
-
-    /// Groups sentences greedily up to `budget` tokens. Each new section
-    /// repeats up to `overlapTokens` of the previous one's closing sentences,
-    /// so a passage at a boundary is seen whole at least once.
-    public static func sections(of sentences: [Sentence], budget: Int, overlapTokens: Int) -> [Section] {
-        guard !sentences.isEmpty else { return [] }
-        var sections: [Section] = []
-        var start = 0
-        while start < sentences.count {
-            var end = start
-            var used = sentences[start].tokens
-            while end + 1 < sentences.count, used + sentences[end + 1].tokens <= budget {
-                end += 1
-                used += sentences[end].tokens
-            }
-            let first = sentences[start].range, last = sentences[end].range
-            sections.append(Section(range: QuoteRange(location: first.location, length: last.end - first.location)))
-            guard end + 1 < sentences.count else { break }
-
-            // Step back over closing sentences for overlap, but always move forward.
-            var next = end + 1
-            var carried = 0
-            while next - 1 > start, carried + sentences[next - 1].tokens <= overlapTokens {
-                next -= 1
-                carried += sentences[next].tokens
-            }
-            start = next
-        }
-        return sections
     }
 
     /// Consecutive runs of about equal tokens, at most `count` of them (fewer

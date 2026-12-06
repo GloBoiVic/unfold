@@ -3,7 +3,7 @@ import Foundation
 import Speech
 
 /// When one transcript word was spoken. `range` is in the transcript's
-/// UTF-16 units, like passage quotes, so the plain text never changes.
+/// UTF-16 units, so the plain text never changes.
 nonisolated public struct WordTiming: Codable, Hashable, Sendable {
     public var range: QuoteRange
     public var start: TimeInterval
@@ -124,5 +124,34 @@ nonisolated public struct WordTimeline: Sendable, Equatable {
             if isBefore(words[mid]) { low = mid + 1 } else { high = mid }
         }
         return low == 0 ? nil : low - 1
+    }
+}
+
+/// A span of the transcript in UTF-16 units, so it survives storage and maps
+/// directly onto `NSRange` and `AttributedString` for highlighting.
+nonisolated public struct QuoteRange: Codable, Hashable, Sendable {
+    public var location: Int
+    public var length: Int
+
+    public init(location: Int, length: Int) {
+        self.location = location
+        self.length = length
+    }
+
+    public init(_ range: Range<String.Index>, in text: String) {
+        location = text.utf16.distance(from: text.startIndex, to: range.lowerBound)
+        length = text.utf16.distance(from: range.lowerBound, to: range.upperBound)
+    }
+
+    public var end: Int { location + length }
+
+    /// The range in `text`, or nil if the text no longer has it.
+    public func range(in text: String) -> Range<String.Index>? {
+        let utf16 = text.utf16
+        guard location >= 0, length > 0, end <= utf16.count else { return nil }
+        let lower = utf16.index(utf16.startIndex, offsetBy: location)
+        let upper = utf16.index(lower, offsetBy: length)
+        guard let start = lower.samePosition(in: text), let stop = upper.samePosition(in: text) else { return nil }
+        return start..<stop
     }
 }

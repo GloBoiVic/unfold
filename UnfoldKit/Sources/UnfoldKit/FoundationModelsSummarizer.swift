@@ -5,11 +5,10 @@ import FoundationModels
 /// system model on this device; there is no cloud model and no fallback.
 /// `EntrySummarizer` checks what this returns before it is kept.
 public struct FoundationModelsSummarizer: Summarizing {
-    public let summaryVersion = 2
     let model: SystemLanguageModel
 
-    /// Same model and guardrails as organizing: summarizing a person's own
-    /// text is the transformation Apple's permissive setting is meant for.
+    /// Summarizing a person's own text is the transformation Apple's
+    /// permissive guardrails setting is meant for.
     public init() {
         model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
     }
@@ -21,7 +20,7 @@ public struct FoundationModelsSummarizer: Summarizing {
     }
 
     public func availability() -> ModelAvailability {
-        FoundationModelsExtractor.availability(of: model, purpose: "summarize entries")
+        OnDeviceModel.availability(of: model, purpose: "summarize entries")
     }
 
     public func tokenCount(for text: String) async -> Int {
@@ -37,9 +36,9 @@ public struct FoundationModelsSummarizer: Summarizing {
     public func summarize(_ request: SummaryRequest) async throws -> String {
         do {
             let session = LanguageModelSession(model: model, instructions: SummaryPrompts.instructions)
-            return try await session.respond(to: SummaryPrompts.prompt(request), options: FoundationModelsExtractor.options).content
+            return try await session.respond(to: SummaryPrompts.prompt(request), options: OnDeviceModel.options).content
         } catch {
-            throw FoundationModelsExtractor.translate(error)
+            throw OnDeviceModel.translate(error)
         }
     }
 }

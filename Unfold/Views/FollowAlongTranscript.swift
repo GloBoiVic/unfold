@@ -3,7 +3,7 @@ import UIKit
 import UnfoldKit
 
 extension Theme {
-    /// Behind the word being spoken: sand, apart from the four label tints in
+    /// Behind the word being spoken: sand, apart from the other washes in
     /// both modes. Its text is always deep ink: about 9:1 in light, 6.7:1 in dark.
     static let playbackMark = Color(light: 0xF2D16B, dark: 0xCDB66E)
     static let onPlaybackMark = Color(light: 0x15303A, dark: 0x15303A)
@@ -11,10 +11,9 @@ extension Theme {
 
 /// The transcript of an entry with word timings. During playback the word
 /// being spoken is softly marked and kept in view; tapping a word plays from there.
-/// Entries without timings keep the plain highlighted transcript.
+/// Entries without timings show the plain transcript.
 struct FollowAlongTranscript: View {
     let transcript: String
-    let passages: [Passage]
     let timeline: WordTimeline
     let player: PlayerController
     let disabled: Bool
@@ -25,7 +24,6 @@ struct FollowAlongTranscript: View {
         let started = player.isPlaying || player.currentTime > 0
         TranscriptTextView(
             transcript: transcript,
-            passages: passages,
             timeline: timeline,
             markedWord: started ? timeline.wordIndex(at: player.currentTime) : nil,
             isPlaying: player.isPlaying,
@@ -42,7 +40,6 @@ struct FollowAlongTranscript: View {
 /// which keeping it in view and tapping a word both need.
 private struct TranscriptTextView: UIViewRepresentable {
     let transcript: String
-    let passages: [Passage]
     let timeline: WordTimeline
     let markedWord: Int?
     let isPlaying: Bool
@@ -73,10 +70,10 @@ private struct TranscriptTextView: UIViewRepresentable {
         coordinator.onSeek = onSeek
 
         let category = UIContentSizeCategory(context.environment.dynamicTypeSize)
-        let content = Coordinator.Content(transcript: transcript, passages: passages, category: category)
+        let content = Coordinator.Content(transcript: transcript, category: category)
         if coordinator.content != content {
             coordinator.content = content
-            coordinator.base = Self.attributed(transcript, passages: passages, category: category)
+            coordinator.base = Self.attributed(transcript, category: category)
             view.attributedText = coordinator.base
             coordinator.marked = nil
         }
@@ -93,8 +90,8 @@ private struct TranscriptTextView: UIViewRepresentable {
         return CGSize(width: width, height: ceil(height))
     }
 
-    /// Same look as the plain transcript: body text in ink, label tints behind quotes.
-    static func attributed(_ transcript: String, passages: [Passage], category: UIContentSizeCategory) -> NSAttributedString {
+    /// Same look as the plain transcript: body text in ink.
+    static func attributed(_ transcript: String, category: UIContentSizeCategory) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
         let text = NSMutableAttributedString(string: transcript, attributes: [
@@ -102,16 +99,12 @@ private struct TranscriptTextView: UIViewRepresentable {
             .foregroundColor: UIColor(Theme.ink),
             .paragraphStyle: paragraph,
         ])
-        for passage in passages where passage.range.range(in: transcript) != nil {
-            text.addAttribute(.backgroundColor, value: UIColor(passage.kind.tint), range: NSRange(passage.range))
-        }
         return text
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         struct Content: Equatable {
             var transcript: String
-            var passages: [Passage]
             var category: UIContentSizeCategory
         }
 
@@ -140,7 +133,7 @@ private struct TranscriptTextView: UIViewRepresentable {
             let storage = view.textStorage
             storage.beginEditing()
             if let old = marked {
-                // Put back the text color and the label tint, if any, that the mark covered.
+                // Put back the text color the mark covered.
                 for key in markAttributes.keys {
                     storage.removeAttribute(key, range: NSRange(old))
                     base.enumerateAttribute(key, in: NSRange(old)) { value, subrange, _ in

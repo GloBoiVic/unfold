@@ -83,7 +83,9 @@ struct EntryDetailView: View {
                 Task { await journal.retranscribe(entry) }
             }
         } message: {
-            Text("Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. The entry is then summarized and organized again.")
+            Text(entry.summary == nil && !entry.summaryRequested
+                ? "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently."
+                : "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. Its summary is removed; you can ask for a new one.")
         }
         .onAppear { player.load(journal.audio.url(for: entry.audioFileName), createdAt: entry.createdAt) }
         .onDisappear { player.stop() }
@@ -100,8 +102,8 @@ struct EntryDetailView: View {
                 ForEach(EntryPage.allCases, id: \.self) { Text($0.title) }
             }
             .pickerStyle(.segmented)
-            // Your words first; what Unfold noticed comes after, and can be folded away.
-            // Playback carries on while the summary shows; switching back finds the word being spoken.
+            // Your words first. Playback carries on while the summary shows;
+            // switching back finds the word being spoken.
             Group {
                 switch page {
                 case .transcript: transcript
@@ -111,7 +113,6 @@ struct EntryDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
-            NoticedCard(entry: entry)
         case .failed:
             VStack(alignment: .leading, spacing: 12) {
                 StatusLabel(status: entry.status)
@@ -137,7 +138,7 @@ struct EntryDetailView: View {
     private var transcript: some View {
         let timeline = entry.wordTimeline
         if timeline.isEmpty {
-            Text(highlightedTranscript(entry.transcript ?? "", passages: entry.passages))
+            Text(entry.transcript ?? "")
                 .font(.body)
                 .foregroundStyle(Theme.ink)
                 .lineSpacing(5)
@@ -145,7 +146,6 @@ struct EntryDetailView: View {
         } else {
             FollowAlongTranscript(
                 transcript: entry.transcript ?? "",
-                passages: entry.passages,
                 timeline: timeline,
                 player: player,
                 disabled: recording.isActive
@@ -165,27 +165,53 @@ enum EntryPage: CaseIterable {
     }
 }
 
-/// The on-device model's few sentences, always marked as written by it.
-/// The transcript stays the record and is never changed.
+/// The on-device model's few sentences, always marked as written by it, and
+/// written only when the person asks. The transcript stays the record and is never changed.
 struct SummaryView: View {
     let entry: Entry
     @Environment(Journal.self) private var journal
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Written by on-device AI", systemImage: "apple.intelligence")
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
+            if entry.summary == nil && !entry.summaryRequested && entry.isRetranscribing {
+                // A new transcript is coming; a summary is asked for once it's here.
+                Text("You can ask for a summary once re-transcribing finishes.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryText)
+            } else if entry.summary == nil && !entry.summaryRequested {
+                request
+            } else {
+                Label("Written by on-device AI", systemImage: "apple.intelligence")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                progress
+            }
+        }
+    }
 
+    /// Nothing is summarized until asked: older entries and new ones alike.
+    private var request: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Apple's on-device model can write a few sentences about this entry. Nothing leaves this iPhone, and your transcript stays as it is.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryText)
+            Button("Summarize", systemImage: "apple.intelligence") {
+                Task { await journal.requestSummary(entry) }
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        if !entry.summaryRequested, let summary = entry.summary {
+            // Written before summaries were on request; nothing is being written now.
+            summaryText(summary)
+            if entry.summaryIsPartial { partialNote }
+        } else {
             switch entry.summaryStatus {
             case .pending, .summarizing:
-                if let summary = entry.summary {
-                    // Being written again after an update; show the earlier one meanwhile.
-                    SummaryStatusLabel(status: entry.summaryStatus)
-                    summaryText(summary)
-                } else {
-                    SummaryStatusLabel(status: entry.summaryStatus)
-                }
+                SummaryStatusLabel(status: entry.summaryStatus)
             case .waitingForModel:
                 VStack(alignment: .leading, spacing: 6) {
                     SummaryStatusLabel(status: entry.summaryStatus)
@@ -206,13 +232,15 @@ struct SummaryView: View {
                 }
             case .summarized:
                 summaryText(entry.summary ?? "")
-                if entry.summaryIsPartial {
-                    Label("Apple's on-device model declined part of this entry, so the summary may leave some of it out.", systemImage: "info.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+                if entry.summaryIsPartial { partialNote }
             }
         }
+    }
+
+    private var partialNote: some View {
+        Label("Apple's on-device model declined part of this entry, so the summary may leave some of it out.", systemImage: "info.circle")
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
     }
 
     private func summaryText(_ text: String) -> some View {

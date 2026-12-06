@@ -1,9 +1,8 @@
 import Foundation
 
 /// What a shared entry looks like as a file. Only the person's own words go in:
-/// date, time, length and the raw transcript. The on-device summary and
-/// everything Unfold noticed stay out, so an agent never mistakes the AI's
-/// wording for the person's.
+/// date, time, length and the raw transcript. The on-device summary stays
+/// out, so an agent never mistakes the AI's wording for the person's.
 nonisolated public enum EntryExport {
     /// The Markdown text for one entry.
     public static func markdown(

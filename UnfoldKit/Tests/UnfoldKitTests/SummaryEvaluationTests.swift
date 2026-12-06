@@ -106,9 +106,13 @@ private struct BudgetedSummarizer: Summarizing {
     let base: FoundationModelsSummarizer
     let budget: Int?
 
-    var summaryVersion: Int { base.summaryVersion }
     var sectionTokenBudget: Int { budget ?? base.sectionTokenBudget }
     func availability() -> ModelAvailability { base.availability() }
     func tokenCount(for text: String) async -> Int { await base.tokenCount(for: text) }
     func summarize(_ request: SummaryRequest) async throws -> String { try await base.summarize(request) }
+}
+
+/// Collects trace lines from the summarizer for the report.
+final class TraceLog {
+    var lines: [String] = []
 }
