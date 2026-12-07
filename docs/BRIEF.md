@@ -41,12 +41,12 @@ Preferred direction for Explore, set 2026-12-06 after reviewing the research (#5
 
 - One search field in a dedicated Explore tab (concept A in `docs/research/explore-design.md`). Record and Journal stay unchanged.
 - Verified, playable quotes come first; AI-written explanations are secondary and labeled.
-- Generative AI runs only when the person asks.
+- Generative AI runs only when the person explicitly requests it (for example by tapping "Answer from my entries"), never automatically from a search.
 - No search history is kept.
-- The search index is rebuildable and lives in Caches, outside iPhone backups.
-- iOS may download Apple's on-device embedding assets, as it already does for the speech model, with that disclosed in the app and search falling back to keywords and dates while they're missing.
+- The search index is rebuildable, lives in Caches outside iPhone backups, and loses an entry's text when that entry is deleted or re-transcribed. This replaces the backup notes in the research documents.
+- iOS may download Apple's on-device embedding assets, as it already does for the speech model, with that disclosed in the app and in the privacy section of `README.md`, and search falling back to keywords and dates while they're missing.
 - Connect (related passages) waits until retrieval quality supports it.
-- Build order, if approved: search, then Thought Threads, then evidence-backed answers.
+- Build order, if approved: search, then Thought Threads (following a topic over time in the person's own words, #51), then evidence-backed answers.
 
 The leading search approach (keyword and date search with on-device contextual re-ranking, `docs/research/retrieval.md`) is not approved for production.
 
