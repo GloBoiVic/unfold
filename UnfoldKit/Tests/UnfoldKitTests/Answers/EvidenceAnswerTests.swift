@@ -132,6 +132,7 @@ struct EvidenceAnswerTests {
         let afterOne = answerer.revalidated(shown)
         #expect(afterOne.citations.map(\.entry) == ["e2"])
         #expect(afterOne.sentence == nil)
+        #expect(afterOne.diagnostics.rawSentence == nil, "the AI text derived from the deleted entry goes too")
         #expect(afterOne.outcome == .quoted)
 
         entries.removeAll { $0.id == "e2" }
@@ -161,6 +162,33 @@ struct EvidenceAnswerTests {
         #expect(answer.headline == "Not found in the 1 passage searched (1 entry recorded Nov 2023).")
         #expect(answer.headline.contains("recorded"))
         #expect(!answer.headline.lowercased().contains("your journal"))
+    }
+
+    @Test("Search results under a \"not found\" lose a deleted entry too")
+    func revalidationFiltersRelatedResults() async throws {
+        var entries = Self.entries
+        let (answerer, _) = try Self.answerer(lookup: { id in entries.first { $0.id == id } })
+        let notFound = await answerer.answer("beeswax allotment", style: .quotesOnly)
+        #expect(notFound.outcome == .notFound)
+        #expect(Set(notFound.related.map(\.entry)) == ["e1", "e2"])
+        entries.removeAll { $0.id == "e1" }
+        #expect(answerer.revalidated(notFound).related.map(\.entry) == ["e2"])
+    }
+
+    @Test("When entries match but none of their passages are current, the answer says so instead of \"not found\"")
+    func stalePassagesAreNotCalledNotFound() async throws {
+        // The journal was re-transcribed after the index was built, and sync hasn't run yet.
+        let changed = Self.entries.map { IndexableEntry(id: $0.id, recordedAt: $0.recordedAt, transcript: $0.transcript + " Added later.", timings: $0.timings) }
+        let (answerer, generator) = try Self.answerer(lookup: { id in changed.first { $0.id == id } })
+        let answer = await answerer.answer("beeswax", style: .quotesOnly)
+        #expect(answer.outcome == .searchResults(.indexOutOfDate))
+        #expect(!answer.headline.contains("Not found"))
+        #expect(answer.citations.isEmpty)
+        #expect(generator.calls == 0)
+
+        let (empty, _) = try Self.answerer()
+        let nothing = await empty.answer("zeppelin", style: .quotesOnly)
+        #expect(nothing.headline == "No passages matched the search.")
     }
 
     @Test("A question that matches nothing is not found without asking the model")

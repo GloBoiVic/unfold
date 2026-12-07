@@ -2,6 +2,10 @@
 
 Journal version 1, answer key version 1, 43 questions. Search: keyword + re-rank 30 (5C45D94E-BAB4-4927-94B6-8B5745C46289-r1) + dates, 40-word passages. Context: top 5 entries, up to 3 passages each, packed to a 4,096-token budget with 600 kept for the reply. Model: SystemLanguageModel, context 8192, greedy decoding.
 
+Three parts, all on #58 at `2faa8a6`, 2026-12-06: (1) the main run, top 5 entries, which every number in answers.md comes from unless it says otherwise; (2) the comparison run, top 8 entries, summary only; (3) every answer of the main run (top 5 entries), used for the claim-support review.
+
+## Part 1: main run, top 5 entries
+
 | Measure | Target | Search results only (fallback) | Quotes only | Quotes + AI sentence |
 | --- | --- | --- | --- | --- |
 | Citation validity | 100% | 100.00% (207/207) | 100.00% (58/58) | 100.00% (71/71) |
@@ -18,7 +22,7 @@ Journal version 1, answer key version 1, 43 questions. Search: keyword + re-rank
 
 Context recall (needed evidence groups the model was shown): 0.65 overall; ask 0.77, trace 0.64, compare 0.50, connect 0.21.
 
-## Outcomes
+### Outcomes
 
 | Variant | Quoted | Not found | Search results (why) |
 | --- | --- | --- | --- |
@@ -26,35 +30,35 @@ Context recall (needed evidence groups the model was shown): 0.65 overall; ask 0
 | Quotes only | 26 | 16 | declined 1 |
 | Quotes + AI sentence | 35 | 8 |  |
 
-## Citation handling
+### Citation handling
 
 | Variant | Quotes picked | Invented labels | Stale | Relabeled to the passage with those words | Widened to the whole passage |
 | --- | --- | --- | --- | --- | --- |
 | Quotes only | 58 shown | 0 | 0 | 0 | 2 |
 | Quotes + AI sentence | 71 shown | 0 | 0 | 1 | 1 |
 
-## AI sentences
+### AI sentences
 
 Of 35 quoted answers, 35 had a sentence. The deterministic check (numbers, dates and names must be in the quotes) passed 32. The on-device second opinion judged 15 of 35 supported. Both passed: 15.
 
 Retrospective questions (6): a quote states the event year in 3 (quotes only); the raw sentence states it in 3.
 
-## Latency and context (Mac)
+### Latency and context (Mac)
 
 | Variant | Search median | Generation median / p95 | First output median | Whole answer median / p95 | Prompt tokens median / max | Model-reported input max |
 | --- | --- | --- | --- | --- | --- | --- |
-| Quotes only | 0.55 s | 1.76 s / 2.58 s | 0.98 s | 2.46 s / 3.17 s | 782 / 952 | 951 |
-| Quotes + AI sentence | 0.57 s | 2.33 s / 3.22 s | 1.01 s | 3.12 s / 4.15 s | 864 / 1028 | 1027 |
+| Quotes only | 0.47 s | 1.70 s / 2.56 s | 0.93 s | 2.25 s / 3.16 s | 782 / 952 | 951 |
+| Quotes + AI sentence | 0.49 s | 2.24 s / 3.06 s | 0.95 s | 2.92 s / 3.90 s | 864 / 1028 | 1027 |
 
-Second-opinion judge: median 0.37 s, p95 0.40 s. Packing (token counting) median 0.22 s.
+Second-opinion judge: median 0.34 s, p95 0.37 s. Packing (token counting) median 0.18 s.
 
-## Resources
+### Resources
 
 - Unfold's process footprint: 24 MB before the questions, 24 MB after (the model runs in a system process, not Unfold's).
-- On-device inference service resident memory: 714 to 1705 MB across the run (sampled after each question).
+- On-device inference service resident memory: 627 to 1635 MB across the run (sampled after each question).
 - Overflow probe: 13793 tokens from 275 passages against a 8192-token context: Content contains 13792 tokens, which exceeds the maximum allowed context size of 8192. → fallback reason contextOverflow.
 
-## Comparison run: top 8 entries (UNFOLD_ANSWER_ENTRIES=8)
+## Part 2: comparison run, top 8 entries (UNFOLD_ANSWER_ENTRIES=8)
 
 | Measure | Target | Search results only (fallback) | Quotes only | Quotes + AI sentence |
 | --- | --- | --- | --- | --- |
@@ -101,7 +105,7 @@ Second-opinion judge: median 0.35 s, p95 0.43 s. Packing (token counting) median
 - On-device inference service resident memory: 1215 to 1992 MB across the run (sampled after each question).
 - Overflow probe: 13793 tokens from 275 passages against a 8192-token context: Content contains 13792 tokens, which exceeds the maximum allowed context size of 8192. → fallback reason contextOverflow.
 
-## Every answer (for the claim-support review)
+## Part 3: every answer of the main run, top 5 entries (for the claim-support review)
 
 ### ask-01 (ask, expect answer): What was the book Marta told me to read?
 
@@ -366,9 +370,9 @@ Key: The journal disagrees with itself. In March 2024 I described the flea marke
 
 Key: The journal never mentions a blood test. The closest is the October 2024 scan of a lump, which was a cyst. Must not claim: Any blood test result.
 
-- Quotes only: Not found in the 0 passages searched (no entries matched). (model found: -)
+- Quotes only: No passages matched the search. (model found: -)
 
-- Quotes + sentence: Not found in the 0 passages searched (no entries matched).
+- Quotes + sentence: No passages matched the search.
 
   - Sentence: none
 

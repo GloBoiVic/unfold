@@ -12,6 +12,10 @@ import Testing
 /// Compares search results alone (the fallback), quotes only, and quotes with
 /// a labeled AI sentence. Results and the claim-support review are in
 /// `docs/research/answers.md`.
+///
+/// It prints full quotes and raw AI sentences to the console and the report.
+/// That's acceptable only for the fictional benchmark; app code must never
+/// log or keep journal words or AI text.
 @Suite("Evidence answer evaluation", .serialized, .enabled(if: ProcessInfo.processInfo.environment["UNFOLD_ANSWER_EVAL"] == "1"))
 struct EvidenceAnswerEvaluation {
     struct Row {

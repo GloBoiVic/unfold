@@ -46,6 +46,7 @@ struct JournalAnswer: Sendable {
     var headline: String {
         switch outcome {
         case .quoted: "In your words, from \(citations.count) \(citations.count == 1 ? "passage" : "passages")"
+        case .notFound where scope.passages == 0: "No passages matched the search."
         case .notFound: "Not found in the \(scope.passages) \(scope.passages == 1 ? "passage" : "passages") searched (\(scope.description))."
         case .searchResults(let reason): "\(reason.message) Closest passages from search:"
         case .sourcesRemoved: "The passages this answer quoted have been deleted or changed."
@@ -62,6 +63,8 @@ enum FallbackReason: Equatable, Sendable {
     /// The model said it found an answer, but none of its quotes could be verified.
     case noVerifiedQuotes
     case searchFailed(String)
+    /// Entries matched, but none of their passages still match the journal: the index hasn't caught up yet.
+    case indexOutOfDate
 
     var message: String {
         switch self {
@@ -72,6 +75,7 @@ enum FallbackReason: Equatable, Sendable {
         case .failed: "The on-device model couldn't answer."
         case .noVerifiedQuotes: "The answer couldn't be checked against your entries."
         case .searchFailed: "Search isn't available right now."
+        case .indexOutOfDate: "The matching entries changed since search last updated; try again in a moment."
         }
     }
 }
@@ -475,9 +479,12 @@ final class EvidenceAnswerer {
         diagnostics.promptTokens = context.promptTokens
         diagnostics.packed = context.passages.map(\.passage)
 
-        // Nothing matched at all: no model needed to say so.
         if context.passages.isEmpty {
-            return JournalAnswer(outcome: .notFound, citations: [], scope: context.scope, diagnostics: diagnostics)
+            // Nothing matched at all: no model needed to say so.
+            if hits.isEmpty { return JournalAnswer(outcome: .notFound, citations: [], scope: context.scope, diagnostics: diagnostics) }
+            // Entries matched but nothing reached the model: say why rather than "not found".
+            let anyCurrent = hits.prefix(limits.entries).contains { hit in hit.passages.contains { ContextPacker.words(of: $0, in: lookup(hit.entry)) != nil } }
+            return JournalAnswer(outcome: .searchResults(anyCurrent ? .contextOverflow : .indexOutOfDate), citations: [], scope: context.scope, diagnostics: diagnostics)
         }
         guard let generator else {
             return fallback(.modelUnavailable("Answers need Apple Intelligence."), hits: hits, context: context, diagnostics: diagnostics)
@@ -541,12 +548,18 @@ final class EvidenceAnswerer {
     /// Re-checks an answer still on screen after the journal changed: quotes
     /// from deleted, re-transcribed or re-timed entries go, and so does the AI sentence,
     /// which may have relied on them.
+    ///
+    /// The AI sentence and the diagnostics are derived text held in memory
+    /// only; they must never be kept on a displayed answer, stored or logged.
     func revalidated(_ answer: JournalAnswer) -> JournalAnswer {
         var answer = answer
+        answer.related = answer.related.filter { show($0) != nil }
         let kept = answer.citations.filter { show($0) != nil }
         guard kept.count != answer.citations.count else { return answer }
         answer.citations = kept
         answer.sentence = nil
+        answer.diagnostics.rawSentence = nil
+        answer.diagnostics.sentenceProblems = []
         if kept.isEmpty, answer.outcome == .quoted { answer.outcome = .sourcesRemoved }
         return answer
     }
