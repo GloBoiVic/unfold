@@ -8,6 +8,7 @@ struct UnfoldApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var journal: Journal
     @State private var recording: RecordingController
+    @State private var search: ExploreSearch
     @State private var lock = AppLock()
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     private let lockCover = LockCover()
@@ -32,6 +33,10 @@ struct UnfoldApp: App {
             journal.onProcessingStarted = { background.begin() }
             journal.onProcessingFinished = { background.end() }
             _journal = State(initialValue: journal)
+            // The index lives in Caches. If that folder can't be made, search
+            // still works for this launch from an index kept in memory.
+            let engine = SearchEngine(location: try? SearchEngine.defaultLocation())
+            _search = State(initialValue: ExploreSearch(journal: journal, engine: engine))
             _recording = State(initialValue: RecordingController(journal: journal))
         } catch {
             fatalError("Unfold couldn't open its on-device storage: \(error)")
@@ -66,10 +71,13 @@ struct UnfoldApp: App {
                 .environment(journal)
                 .environment(recording)
                 .environment(lock)
+                .environment(search)
                 .onChange(of: lock.isCovered, initial: true) { _, covered in
                     lockCover.update(covered: covered, lock: lock, recording: recording)
                 }
                 .task { await journal.processPending() }
+                // Catches anything the index missed: entries changed or deleted while it wasn't running.
+                .task { search.syncAll() }
                 .task { await resumeWhenModelIsReady() }
         }
         .modelContainer(container)
