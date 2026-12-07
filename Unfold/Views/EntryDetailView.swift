@@ -3,6 +3,10 @@ import UnfoldKit
 
 struct EntryDetailView: View {
     let entry: Entry
+    /// Opened from a search result: the player starts at the passage's
+    /// moment and the passage is marked in the transcript.
+    var startAt: TimeInterval?
+    var highlight: QuoteRange?
     @Environment(Journal.self) private var journal
     @Environment(RecordingController.self) private var recording
     @Environment(\.dismiss) private var dismiss
@@ -87,7 +91,10 @@ struct EntryDetailView: View {
                 ? "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently."
                 : "Unfold listens to the recording again on this iPhone, so you can follow the words as it plays. The new transcript replaces this one and may read a little differently. Its summary is removed; you can ask for a new one.")
         }
-        .onAppear { player.load(journal.audio.url(for: entry.audioFileName), createdAt: entry.createdAt) }
+        .onAppear {
+            player.load(journal.audio.url(for: entry.audioFileName), createdAt: entry.createdAt)
+            if let startAt, startAt > 0 { player.seek(to: startAt) }
+        }
         .onDisappear { player.stop() }
     }
 
@@ -137,7 +144,7 @@ struct EntryDetailView: View {
     @ViewBuilder
     private var transcript: some View {
         let timeline = entry.wordTimeline
-        if timeline.isEmpty {
+        if timeline.isEmpty && highlight == nil {
             Text(entry.transcript ?? "")
                 .font(.body)
                 .foregroundStyle(Theme.ink)
@@ -148,7 +155,8 @@ struct EntryDetailView: View {
                 transcript: entry.transcript ?? "",
                 timeline: timeline,
                 player: player,
-                disabled: recording.isActive
+                disabled: recording.isActive,
+                highlight: highlight
             )
         }
     }

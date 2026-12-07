@@ -17,6 +17,8 @@ struct FollowAlongTranscript: View {
     let timeline: WordTimeline
     let player: PlayerController
     let disabled: Bool
+    /// A passage to mark and bring into view, when opened from search.
+    var highlight: QuoteRange?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -26,6 +28,7 @@ struct FollowAlongTranscript: View {
             transcript: transcript,
             timeline: timeline,
             markedWord: started ? timeline.wordIndex(at: player.currentTime) : nil,
+            highlight: highlight,
             isPlaying: player.isPlaying,
             reduceMotion: reduceMotion,
             onSeek: { time in
@@ -42,6 +45,7 @@ private struct TranscriptTextView: UIViewRepresentable {
     let transcript: String
     let timeline: WordTimeline
     let markedWord: Int?
+    let highlight: QuoteRange?
     let isPlaying: Bool
     let reduceMotion: Bool
     let onSeek: (TimeInterval) -> Void
@@ -70,12 +74,20 @@ private struct TranscriptTextView: UIViewRepresentable {
         coordinator.onSeek = onSeek
 
         let category = UIContentSizeCategory(context.environment.dynamicTypeSize)
-        let content = Coordinator.Content(transcript: transcript, category: category)
+        let content = Coordinator.Content(transcript: transcript, category: category, highlight: highlight)
         if coordinator.content != content {
             coordinator.content = content
-            coordinator.base = Self.attributed(transcript, category: category)
+            coordinator.base = Self.attributed(transcript, category: category, highlight: highlight)
             view.attributedText = coordinator.base
             coordinator.marked = nil
+        }
+        if let highlight, !coordinator.revealed {
+            coordinator.revealed = true
+            // After SwiftUI has laid the page out, so the passage's position is known.
+            Task { @MainActor [weak view] in
+                try? await Task.sleep(for: .milliseconds(150))
+                if let view { coordinator.reveal(highlight, in: view, animated: !reduceMotion) }
+            }
         }
 
         if isPlaying && !coordinator.wasPlaying { coordinator.followOnNextMark = true }
@@ -90,8 +102,9 @@ private struct TranscriptTextView: UIViewRepresentable {
         return CGSize(width: width, height: ceil(height))
     }
 
-    /// Same look as the plain transcript: body text in ink.
-    static func attributed(_ transcript: String, category: UIContentSizeCategory) -> NSAttributedString {
+    /// Same look as the plain transcript: body text in ink, with the passage
+    /// found by search on a soft wash.
+    static func attributed(_ transcript: String, category: UIContentSizeCategory, highlight: QuoteRange?) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
         let text = NSMutableAttributedString(string: transcript, attributes: [
@@ -99,6 +112,9 @@ private struct TranscriptTextView: UIViewRepresentable {
             .foregroundColor: UIColor(Theme.ink),
             .paragraphStyle: paragraph,
         ])
+        if let highlight, highlight.location >= 0, highlight.end <= text.length {
+            text.addAttribute(.backgroundColor, value: UIColor(Theme.searchMark), range: NSRange(highlight))
+        }
         return text
     }
 
@@ -106,6 +122,7 @@ private struct TranscriptTextView: UIViewRepresentable {
         struct Content: Equatable {
             var transcript: String
             var category: UIContentSizeCategory
+            var highlight: QuoteRange?
         }
 
         var content: Content?
@@ -117,6 +134,8 @@ private struct TranscriptTextView: UIViewRepresentable {
         /// Set when playback starts, so the mark is brought into view even if
         /// the reader had scrolled elsewhere while paused.
         var followOnNextMark = false
+        /// The search passage has been brought into view once.
+        var revealed = false
         private let markAttributes: [NSAttributedString.Key: Any] = [
             .backgroundColor: UIColor(Theme.playbackMark),
             .foregroundColor: UIColor(Theme.onPlaybackMark),
@@ -146,6 +165,11 @@ private struct TranscriptTextView: UIViewRepresentable {
             marked = range
 
             guard let range, wasFollowing || followOnNextMark else { return }
+            keepInView(range, in: view, animated: animated)
+        }
+
+        /// Scrolls the page so the passage sits about a third of the way down.
+        func reveal(_ range: QuoteRange, in view: UITextView, animated: Bool) {
             keepInView(range, in: view, animated: animated)
         }
 
