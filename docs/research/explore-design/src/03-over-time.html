@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explore A: over time and related</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<body>
+<script>
+// 1. Trace: Over time
+const p1 = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">11 entries</span>`)}
+    ${lens("time")}
+    <div class="scroll">
+      <div class="facts">
+        <div class="fact"><div class="n">Jan 2022</div><div class="l">First match</div></div>
+        <div class="fact"><div class="n">Sep 2026</div><div class="l">Latest match</div></div>
+      </div>
+      <div class="year">2022</div>
+      <div class="tl">${card({ date: "9 Jan", when: "21:10", play: "0:21", txt: "…honestly people who go <mark>freelance</mark> are a bit mad. I like knowing the money lands on the twenty-eighth." })}</div>
+      <div class="year">2023</div>
+      <div class="tl">
+        ${card({ date: "2 Apr", when: "21:15", play: "0:03", txt: "I'm starting to wonder if I'm just not built for this. The nine to five, the forty tab spreadsheet life." })}
+        ${card({ date: "6 Aug", when: "20:25", play: "0:08", txt: "If I ever went <mark>part-time</mark> I'd do the furniture on Thursdays and Fridays… That's a fantasy, obviously." })}
+      </div>
+      <div class="year">2024</div>
+      <div class="tl">${card({ date: "11 Feb", when: "20:10", play: "0:02", txt: "If the furniture side grew a bit, I could drop a day at Halberd. Just one." })}</div>
+    </div>`,
+  bottom: exploreBottom("going part-time"),
+});
+
+// 2. Compare: first and latest, side by side
+const p2 = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">7 entries</span>`)}
+    ${lens("time")}
+    <div class="scroll">
+      <div class="lbl" style="padding:0 4px">Side by side</div>
+      <div class="pair">
+        <div class="card"><div class="lbl">Earliest</div><div class="hd" style="margin-bottom:4px"><span class="date">19 Feb 2022</span></div>
+          <div class="txt">“I love Elsden. I'd never leave, I'd be bored rigid anywhere quieter.”</div><div style="margin-top:8px">${play("0:14")}</div></div>
+        <div class="card"><div class="lbl">Latest</div><div class="hd" style="margin-bottom:4px"><span class="date">1 Nov 2026</span></div>
+          <div class="txt">“I used to love all of that… I couldn't wait to get back on the train to the coast.”</div><div style="margin-top:8px">${play("0:06")}</div></div>
+      </div>
+      <div class="metanote">Change either side: tap <b>Choose</b> on any entry below.</div>
+      <div class="year">2024</div>
+      <div class="tl">
+        ${card({ date: "7 Apr", when: "23:55", play: "0:00", txt: "I keep looking at little places in Carrow Bay on my phone at midnight… Now the city just feels loud.", ft: `<span class="linkish">Choose</span>` })}
+      </div>
+      <div class="year">2025</div>
+      <div class="tl">
+        ${card({ date: "8 Jun", when: "22:15", play: "0:09", txt: "I genuinely thought I'd be bored. I'm not bored. I'm, like, calm.", ft: `<span class="linkish">Choose</span>` })}
+      </div>
+    </div>`,
+  bottom: exploreBottom("living in Elsden"),
+});
+
+// 3. Connect: related passages at the end of an entry, on request
+const p3 = phone({
+  body: `${nav(navBtn(I.back), "", `<span style="display:flex;gap:8px">${navBtn(I.share)}${navBtn(I.more)}</span>`)}
+    <div class="scroll" style="padding-top:0">
+      <div class="transcript"><span class="dim">…Used Grandad's plane on a walnut top for Rafa's mum today. I always think of Nan when I use it, the way she handed it over in that box without saying anything about it. I think she knew. I think she knew before I did what I'd end up doing with my hands.</span></div>
+      <div class="sectionhd">Related passages</div>
+      <div class="sectionsub">Found by search on this iPhone. Nothing here is written by AI.</div>
+      ${card({ date: "26 Feb 2023", when: "19:50", play: "0:17", txt: "Mum gave me a box and said Nan wanted me to have it, and it's Grandad's old wooden plane, the one with his initials burned into the handle." })}
+      ${card({ date: "6 Aug 2023", when: "20:25", play: "0:05", txt: "Grandad's plane is perfect for the edges." })}
+      ${card({ date: "28 Apr 2024", when: "16:20", play: "0:11", txt: "I showed him Grandad's plane and he held it like it was made of glass, which, I liked that." })}
+      <div style="text-align:center;padding:4px 0"><span class="linkish">Show more</span></div>
+    </div>`,
+  bottom: "",
+});
+
+// 4. Any passage leads on
+const p4 = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">9 passages</span>`)}
+    ${lens("match")}
+    <div class="scroll"></div>`,
+  bottom: exploreBottom("Grandad's plane"),
+  overlay: `<div class="dimmer"></div>
+    <div class="lifted" style="top:250px">${card({ date: "26 Feb 2023", when: "19:50 · 1:12", play: "0:17", txt: "Mum gave me a box and said Nan wanted me to have it, and it's <mark>Grandad's</mark> old wooden <mark>plane</mark>, the one with his initials burned into the handle." })}</div>
+    <div class="menu" style="top:420px">
+      <div>Open Entry ${I.doc}</div>
+      <div>Play from 0:17 ${I.play}</div>
+      <div>More Like This ${I.link}</div>
+      <div>Show Over Time ${I.timeline}</div>
+      <div>Share Entry… ${I.share}</div>
+    </div>`,
+});
+
+board(
+  "A · Over time, side by side, and related",
+  "Trace, Compare and Connect without extra modes. Unfold picks the entries and puts them in date order; it doesn't describe how you changed. That reading is yours to make, which is what the brief asks for and what the research found the model can't do reliably.",
+  [[
+    col(p1, `<span class="tag">1 · Trace: Over time</span><br>The same results, one passage per entry, grouped by year, oldest first. Two plain facts head the list: when it first and last came up. No AI is involved, so this works on every iPhone and never misquotes. <b>Owner decision:</b> no AI summary of "how your thinking changed" (recommended), or a labeled one.`),
+    col(p2, `<span class="tag">2 · Compare: side by side</span><br>In Over time, the earliest and latest matches are pinned side by side. Any entry below can replace either side. Comparing two periods is the same thing with the scope chip. A separate Compare screen (concept B) adds little to this.`),
+    col(p3, `<span class="tag">3 · Connect: related passages</span><br>At the end of an entry, <i>Find related passages</i> shows similar moments from other entries. Shown only when asked (recommended), so an ordinary entry doesn't surface a grief entry unprompted. Labeled as search, not AI.`),
+    col(p4, `<span class="tag">4 · From any passage</span><br>Long-press any result or quote: open the entry, play from that sentence, <b>More Like This</b> (Connect) or <b>Show Over Time</b> (Trace). Native context menu; the same actions are VoiceOver custom actions. Sharing is the existing per-entry share sheet.`),
+  ]]
+);
+</script>
+</body>

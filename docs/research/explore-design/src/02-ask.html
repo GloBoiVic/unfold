@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explore A: search and ask</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<body>
+<script>
+// 1. Typing: instant search, no AI yet
+const p1 = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">6 passages</span>`)}
+    ${lens("match")}
+    <div class="scroll">
+      ${askBtn("Answer from my entries", "On-device AI reads the best matches and quotes them")}
+      ${card({ date: "3 Jun 2023", when: "16:10 · 1:02", play: "0:09", txt: "And <mark>Theo</mark>, without me even asking, just <mark>lent</mark> me eight hundred pounds to cover it. Transferred it while we were still on the phone." })}
+      ${card({ date: "12 Jan 2025", when: "20:30 · 0:48", play: "0:11", txt: "…well, nobody's ever <mark>lent</mark> me money, I've always sorted myself out. And it felt good to say." })}
+      ${card({ date: "23 Feb 2025", when: "21:05 · 1:20", play: "0:03", txt: "Told <mark>Theo</mark> about the part-time idea. He went quiet and then said, have you thought about your pension…" })}
+    </div>`,
+  bottom: exploreBottom("Theo lent", { typing: true }),
+});
+
+// 2. Answer: partly found, and the entries disagree
+const p2 = phone({
+  body: `${nav("", "", navBtn(I.more))}
+    <div style="padding:0 16px 10px;font-family:var(--rounded);font-weight:700;font-size:24px;line-height:1.2">How much did Theo lend me, and did I pay him back?</div>
+    ${scope("All time", `<span class="chip">6 passages</span>`)}
+    <div class="scroll">
+      <div class="answer"><div class="ah">${I.quote}From your entries</div>
+        ${quote({ date: "3 Jun 2023", play: "0:09", txt: "Theo, without me even asking, just lent me eight hundred pounds to cover it." })}
+        ${quote({ date: "3 Jun 2023", play: "0:15", txt: "I'll pay him back by Christmas." })}
+        ${quote({ date: "12 Jan 2025", play: "0:11", txt: "nobody's ever lent me money, I've always sorted myself out." })}
+        <div class="missing">${I.question}<div><b>Not in your entries:</b> whether you paid Theo back.</div></div>
+        ${aiNote("Theo lent you eight hundred pounds in June 2023. In January 2025 you said nobody had ever lent you money, which doesn't match.")}
+        <div class="foot">The AI read the 6 best-matching passages from all time, not your whole journal. Quotes are checked word for word against your transcripts.</div>
+      </div>
+      <div class="meta">All 6 matches</div>
+    </div>`,
+  bottom: exploreBottom("How much did Theo lend me, and did…"),
+});
+
+// 3. Tapping a quote opens the entry at that moment
+const p3 = phone({
+  body: `${nav(`<span class="btn" style="width:auto;padding:0 14px 0 8px;display:inline-flex;gap:2px;align-items:center;height:44px;border-radius:22px;background:var(--glass);border:1px solid var(--glassline)">${I.back.replace("<svg", '<svg width="20" height="20"')}<span style="font-size:15px;font-weight:600">Explore</span></span>`, "", `<span style="display:flex;gap:8px">${navBtn(I.share)}${navBtn(I.more)}</span>`)}
+    <div class="scroll">
+      <div class="ed-date">Saturday 3 June 2023</div>
+      <div class="ed-time">16:10</div>
+      <div class="player"><div class="pb">${I.pause}</div><div class="bar"><i style="width:15%"></i></div><div class="tm">0:09 / 1:02</div></div>
+      <div class="transcript"><span class="dim">Car failed its MOT. Of course it did. The clutch and both rear brakes.</span> <span class="hl">And Theo, without me even asking, just lent me eight hundred pounds to cover it.</span> Transferred it while we were still on the phone. I'll pay him back by Christmas. I hate owing people, I really do, but I also needed the car, so. Thank you, Theo. He won't hear this but thank you.</div>
+    </div>`,
+  bottom: "",
+});
+
+// 4. Search scope
+const p4 = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("Spring 2025", `<span class="chip">4 passages</span>`)}
+    ${lens("match")}
+    <div class="scroll">
+      ${card({ date: "4 May 2025", when: "17:20 · 1:34", play: "0:00", txt: "Viewing day. We saw four places in <mark>Carrow Bay</mark>…" })}
+    </div>`,
+  bottom: exploreBottom("Carrow Bay"),
+  overlay: `<div class="dimmer"></div><div class="sheet"><div class="grab"></div><h4>Search in</h4>
+    <div class="opt"><div>All time<div class="s">116 entries, Jan 2022 to Nov 2026</div></div></div>
+    <div class="opt"><div>This year<div class="s">2026 · 17 entries</div></div></div>
+    <div class="opt"><div>Last 12 months</div></div>
+    <div class="opt" style="outline:2px solid var(--accent)"><div>Spring 2025<div class="s">Mar to May 2025 · 9 entries</div></div><span class="ck">✓</span></div>
+    <div class="opt"><div>Choose dates…</div></div>
+    <div style="font-size:13px;color:var(--secondary);line-height:1.35;padding:4px 4px 0">Words like "last spring" or "in 2023" in a question set this for you. You can always see and change it here.</div>
+  </div>`,
+});
+
+board(
+  "A · Search, ask and listen",
+  "Search is instant and works without Apple Intelligence. The AI runs only when you tap for an answer, like summaries today. Its answer is your quotes, in date order, each one playable; its own sentence sits underneath and is labeled. It says what it couldn't find and what it didn't read.",
+  [[
+    col(p1, `<span class="tag">1 · Typing</span><br>Matching passages appear as you type, best match first, with your words highlighted. <b>▶ 0:09</b> plays the recording from that sentence (word timings). Entries from before word timings play from the start. The scope chip always shows what's being searched.`),
+    col(p2, `<span class="tag">2 · Answer: partial and contradictory</span><br>The quotes carry the answer. The dashed box says plainly what isn't in the journal. The quotes disagree, so they're shown side by side in date order; the AI line may point that out but is never the only place it appears. The footer says how much the AI actually read.`),
+    col(p3, `<span class="tag">3 · Into the entry</span><br>Tapping a quote opens the entry with the passage highlighted and the player at that moment, playing. Everything else is the existing entry screen. <i>Explore</i> goes back to the answer.`),
+    col(p4, `<span class="tag">4 · Search scope</span><br>Scope is a visible chip, not hidden model behavior. Dates in a question ("last spring") become a date filter that Unfold applies itself, as the research recommends, and show up here so you can check them.`),
+  ]]
+);
+</script>
+</body>
