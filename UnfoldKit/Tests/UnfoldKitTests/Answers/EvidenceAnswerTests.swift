@@ -86,6 +86,29 @@ struct EvidenceAnswerTests {
         #expect(answer.citations.isEmpty)
     }
 
+    @Test("New timings for the same words withdraw a shown quote, because its audio position would be wrong")
+    func retimedQuotesAreWithdrawn() async throws {
+        var entries = Self.entries
+        let (answerer, _) = try Self.answerer(lookup: { id in entries.first { $0.id == id } })
+        let hits = try answerer.search("beeswax")
+        let context = await ContextPacker.pack(
+            question: "beeswax", hits: hits, lookup: { id in entries.first { $0.id == id } }, overheadTokens: 0,
+            limits: PackingLimits(), calendar: Self.utc, count: EvidenceAnswerer.estimateTokens
+        )
+        let packed = try #require(context.passages.first { $0.passage.entry == "e1" })
+        let reply = GeneratedReply(reply: ModelReply(found: true, quotes: [QuotePick(label: packed.label, words: "Then I waxed them with beeswax")]), totalSeconds: 0)
+        let shown = answerer.assemble(reply, context: context, style: .quotesOnly, hits: hits, diagnostics: AnswerDiagnostics())
+        #expect(shown.citations.first?.audioStart == 2.5)
+
+        // Same words, spoken a second later.
+        let shifted = entries[0].timings.map { WordTiming(range: $0.range, start: $0.start + 1, end: $0.end + 1) }
+        entries[0] = IndexableEntry(id: "e1", recordedAt: entries[0].recordedAt, transcript: entries[0].transcript, timings: shifted)
+        #expect(answerer.revalidated(shown).outcome == .sourcesRemoved)
+        let late = answerer.assemble(reply, context: context, style: .quotesOnly, hits: hits, diagnostics: AnswerDiagnostics())
+        #expect(late.citations.isEmpty)
+        #expect(late.diagnostics.rejectedStale == [packed.passage.id])
+    }
+
     @Test("Deleting an entry removes its quotes from an answer on screen, and the AI sentence with them")
     func deletionRemovesDerivedResults() async throws {
         var entries = Self.entries
@@ -149,9 +172,11 @@ struct EvidenceAnswerTests {
 
     @Test("The AI sentence is shown only when its numbers, dates and names are in the quotes")
     func sentenceIsChecked() throws {
-        let quote = Citation(
-            passageID: "m1@0+40", entry: "m1", recordedAt: Self.date(2023, 6, 14), range: QuoteRange(location: 0, length: 40),
-            text: "Theo just lent me eight hundred pounds to cover it", audioStart: nil, audioEnd: nil
+        let text = "Theo just lent me eight hundred pounds to cover it"
+        let quote = VerifiedQuote(
+            passageID: "m1@0+50", recordedAt: Self.date(2023, 6, 14),
+            reference: Citation(entry: "m1", range: QuoteRange(location: 0, length: 50), quote: text, textFingerprint: "", timingFingerprint: ""),
+            audioStart: nil, audioEnd: nil
         )
         #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds in June 2023.", citations: [quote], calendar: Self.utc).isEmpty)
         #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds on the 14th.", citations: [quote], calendar: Self.utc).isEmpty)

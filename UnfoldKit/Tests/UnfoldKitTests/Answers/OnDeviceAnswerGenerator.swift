@@ -127,7 +127,7 @@ struct OnDeviceAnswerGenerator: AnswerGenerator {
     """
 
     /// A separate request that judges whether the quotes support the sentence.
-    func judge(sentence: String, citations: [Citation], calendar: Calendar) async throws -> (supported: Bool, seconds: Double) {
+    func judge(sentence: String, citations: [VerifiedQuote], calendar: Calendar) async throws -> (supported: Bool, seconds: Double) {
         let format = Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone)
         let quotes = citations.map { "[recorded \($0.recordedAt.formatted(format))] \"\($0.text)\"" }.joined(separator: "\n")
         let session = LanguageModelSession(model: model, instructions: Self.judgeInstructions)

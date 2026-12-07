@@ -30,11 +30,11 @@ struct JournalAnswer: Sendable {
 
     var outcome: Outcome
     /// Verified quotes, oldest first. For search results, best first.
-    var citations: [Citation]
+    var citations: [VerifiedQuote]
     /// The model's sentence, shown only as AI text and only when its check passed.
     var sentence: AISentence?
     /// With "not found": the closest search results, shown as search results, not as an answer.
-    var related: [Citation] = []
+    var related: [VerifiedQuote] = []
     /// What was searched, for "not found in the 14 passages searched" messages.
     var scope: SearchScope
     var diagnostics = AnswerDiagnostics()
@@ -76,17 +76,39 @@ enum FallbackReason: Equatable, Sendable {
     }
 }
 
-/// A quote read from the transcript, never from the model.
-struct Citation: Equatable, Sendable {
+/// A quote as shown: words `PassageResolver` read from the transcript, never
+/// the model's, with the reference that lets it be checked again later.
+struct VerifiedQuote: Equatable, Sendable {
     let passageID: String
-    let entry: String
     let recordedAt: Date
-    /// The quoted words in the transcript's UTF-16 units.
-    let range: QuoteRange
-    let text: String
+    /// #58's reference: entry, range, quote and the fingerprints it was made from.
+    let reference: Citation
     /// Where the quoted words are in the recording; nil without word timings.
     let audioStart: TimeInterval?
     let audioEnd: TimeInterval?
+
+    var entry: String { reference.entry }
+    /// The quoted words in the transcript's UTF-16 units.
+    var range: QuoteRange { reference.range }
+    var text: String { reference.quote }
+
+    /// Resolves the passage, or a narrower range inside it, against the entry as it is now.
+    /// Nil when the entry is gone or its words or timings changed since the passage was indexed.
+    static func resolve(_ passage: IndexedPassage, range: QuoteRange? = nil, in entry: IndexableEntry?) -> VerifiedQuote? {
+        guard case .current(let passageText, _, _, _) = PassageResolver.resolve(passage, in: entry), let entry else { return nil }
+        let range = range ?? passage.range
+        guard let words = QuoteLocator(entry.transcript).substring(range), passage.range.location <= range.location,
+              range.end <= passage.range.end, passageText.contains(words) else { return nil }
+        let reference = Citation(entry: passage.entry, range: range, quote: words, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint)
+        guard case .current(_, _, let start, let end) = PassageResolver.resolve(reference, in: entry) else { return nil }
+        return VerifiedQuote(passageID: passage.id, recordedAt: entry.recordedAt, reference: reference, audioStart: start, audioEnd: end)
+    }
+
+    /// Whether a quote already shown is still exactly what the journal says.
+    func isCurrent(in entry: IndexableEntry?) -> Bool {
+        if case .current = PassageResolver.resolve(reference, in: entry) { return true }
+        return false
+    }
 }
 
 /// AI-written text, kept apart from the quotes and labeled as AI wherever shown.
@@ -101,7 +123,7 @@ struct SearchScope: Equatable, Sendable {
     var earliest: Date?
     var latest: Date?
     /// Periods the question named, which search ranked first.
-    var periods: [DateInterval] = []
+    var periods: [DateScope.Period] = []
     var calendar = Calendar.current
 
     var description: String {
@@ -128,7 +150,7 @@ struct AnswerDiagnostics: Sendable {
     var sentenceProblems: [String] = []
     var modelSaidFound: Bool?
     /// The passages the model was shown.
-    var packed: [Passage] = []
+    var packed: [IndexedPassage] = []
     var promptTokens = 0
     var inputTokens: Int?
     var searchSeconds = 0.0
@@ -144,8 +166,8 @@ struct AnswerDiagnostics: Sendable {
 struct PackedPassage: Sendable {
     /// Short label the model cites ("P3"); Unfold maps it back to the passage.
     let label: String
-    let passage: Passage
-    /// The exact words the model was shown, kept to detect any later change.
+    let passage: IndexedPassage
+    /// The words the model was shown, read through `PassageResolver`.
     let text: String
     let recordedAt: Date
 }
@@ -182,21 +204,24 @@ enum ContextPacker {
         lookup: (String) -> IndexableEntry?,
         overheadTokens: Int,
         limits: PackingLimits,
+        periods: [DateScope.Period] = [],
         calendar: Calendar,
         count: (String) async -> Int
     ) async -> AnswerContext {
         let budget = limits.contextTokens - limits.replyTokens - overheadTokens
-        var blocks: [(entry: IndexableEntry, passages: [Passage])] = []
+        var blocks: [(entry: IndexableEntry, passages: [IndexedPassage])] = []
         for hit in hits.prefix(limits.entries) {
             guard let entry = lookup(hit.entry) else { continue }
-            let chosen = hit.passages.prefix(limits.passagesPerEntry).sorted { $0.range.location < $1.range.location }
+            // Only passages that still match the journal reach the model (#58's resolver).
+            let chosen = hit.passages.filter { VerifiedQuote.resolve($0, in: entry) != nil }
+                .prefix(limits.passagesPerEntry).sorted { $0.range.location < $1.range.location }
             guard !chosen.isEmpty else { continue }
             blocks.append((entry, Array(chosen)))
         }
 
         // Add whole entries' passages while they fit; drop the lowest-ranked
         // passages of the entry that doesn't fit before giving up on it.
-        var kept: [(entry: IndexableEntry, passages: [Passage])] = []
+        var kept: [(entry: IndexableEntry, passages: [IndexedPassage])] = []
         var context = render(question: question, blocks: kept, calendar: calendar)
         var tokens = await count(context.prompt)
         for block in blocks {
@@ -220,7 +245,7 @@ enum ContextPacker {
             entries: kept.count,
             earliest: dates.min(),
             latest: dates.max(),
-            periods: DateScope.periods(in: question, calendar: calendar),
+            periods: periods,
             calendar: calendar
         )
         return AnswerContext(question: question, passages: context.packed, prompt: context.prompt, promptTokens: tokens + overheadTokens, scope: scope)
@@ -228,17 +253,16 @@ enum ContextPacker {
 
     /// Passages grouped under their entry's recording date, best entry first,
     /// question last. Passage text is the transcript's, unchanged.
-    static func render(question: String, blocks: [(entry: IndexableEntry, passages: [Passage])], calendar: Calendar) -> (prompt: String, packed: [PackedPassage]) {
+    static func render(question: String, blocks: [(entry: IndexableEntry, passages: [IndexedPassage])], calendar: Calendar) -> (prompt: String, packed: [PackedPassage]) {
         var packed: [PackedPassage] = []
         var lines = ["Passages from the journal:"]
         let format = Date.FormatStyle(date: .complete, time: .omitted, locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone)
         for block in blocks {
             lines.append("")
             lines.append("Entry recorded \(block.entry.recordedAt.formatted(format))")
-            let locator = QuoteLocator(block.entry.transcript)
             for passage in block.passages {
                 let label = "P\(packed.count + 1)"
-                let text = locator.substring(passage.range) ?? ""
+                let text = VerifiedQuote.resolve(passage, in: block.entry)?.text ?? ""
                 packed.append(PackedPassage(label: label, passage: passage, text: text, recordedAt: block.entry.recordedAt))
                 lines.append("[\(label)] \(text)")
             }
@@ -286,49 +310,19 @@ protocol AnswerGenerator {
     func generate(_ context: AnswerContext, style: AnswerStyle) async throws -> GeneratedReply
 }
 
-// MARK: - Checking citations against the journal
+// MARK: - Checking quotes against the journal
 
-enum CitationCheck {
-    case valid(entry: IndexableEntry, passage: Passage)
-    case entryDeleted
-    /// The passage ID no longer exists in the transcript, or its words changed.
-    case stale
-}
-
-/// Resolves passage IDs against the journal as it is now.
-///
-/// A passage ID (`entry@location+length`) alone can't prove the words are the
-/// same: a re-transcription that swaps one word for another of the same length
-/// keeps the ID. So the resolver also compares the words the model was shown
-/// with the transcript now. (To be replaced by #58's stale-ID resolver once it
-/// lands; see docs/research/answers.md.)
-struct CitationResolver {
-    let maxWords: Int
-    let lookup: (String) -> IndexableEntry?
-
-    func check(_ packed: PackedPassage) -> CitationCheck {
-        guard let entry = lookup(packed.passage.entry) else { return .entryDeleted }
-        let current = PassageChunker.passages(entry: entry.id, transcript: entry.transcript, timings: entry.timings, maxWords: maxWords)
-        guard let passage = current.first(where: { $0.id == packed.passage.id }),
-              QuoteLocator(entry.transcript).substring(passage.range) == packed.text
-        else { return .stale }
-        return .valid(entry: entry, passage: passage)
-    }
-
-    /// Whether a quote already shown still reads the same in the journal.
-    func stillValid(_ citation: Citation) -> Bool {
-        guard let entry = lookup(citation.entry) else { return false }
-        return QuoteLocator(entry.transcript).substring(citation.range) == citation.text
-    }
-}
-
-/// Turns the model's picks into verified quotes read from the transcript.
+/// Turns the model's picks into verified quotes. Every passage goes through
+/// #58's `PassageResolver`, which compares fingerprints of the words and
+/// timings it was cut from with the entry now, so a deleted entry, a
+/// re-transcription (even one that keeps the passage ID) or new timings all
+/// reject it.
 enum QuoteVerifier {
     /// Shorter matches widen to the whole passage, so a quote is never a fragment.
     static let minimumWords = 5
 
-    static func citations(for picks: [QuotePick], in context: AnswerContext, resolver: CitationResolver, diagnostics: inout AnswerDiagnostics) -> [Citation] {
-        var result: [Citation] = []
+    static func quotes(for picks: [QuotePick], in context: AnswerContext, lookup: (String) -> IndexableEntry?, diagnostics: inout AnswerDiagnostics) -> [VerifiedQuote] {
+        var result: [VerifiedQuote] = []
         for pick in picks {
             guard var packed = context.passage(labeled: pick.label) else {
                 diagnostics.inventedLabels.append(pick.label)
@@ -343,24 +337,16 @@ enum QuoteVerifier {
             } else if narrowed == nil {
                 diagnostics.widened += 1
             }
-            guard case .valid(let entry, let passage) = resolver.check(packed) else {
+            guard let quote = VerifiedQuote.resolve(packed.passage, range: narrowed, in: lookup(packed.passage.entry)) else {
                 diagnostics.rejectedStale.append(packed.passage.id)
                 continue
             }
-            let range = narrowed ?? passage.range
-            let locator = QuoteLocator(entry.transcript)
-            guard let text = locator.substring(range) else { continue }
-            let spoken = WordTimeline(entry.timings).words.filter { $0.range.location >= range.location && $0.range.end <= range.end }
-            let citation = Citation(
-                passageID: passage.id, entry: entry.id, recordedAt: entry.recordedAt, range: range, text: text,
-                audioStart: spoken.first?.start, audioEnd: spoken.last?.end
-            )
             // Two picks of the same words, or one inside another, show once.
-            if let existing = result.firstIndex(where: { $0.entry == citation.entry && $0.range.location < citation.range.end && citation.range.location < $0.range.end }) {
-                if citation.range.length > result[existing].range.length { result[existing] = citation }
+            if let existing = result.firstIndex(where: { $0.entry == quote.entry && $0.range.location < quote.range.end && quote.range.location < $0.range.end }) {
+                if quote.range.length > result[existing].range.length { result[existing] = quote }
                 continue
             }
-            result.append(citation)
+            result.append(quote)
         }
         return result
     }
@@ -381,7 +367,7 @@ enum QuoteVerifier {
 /// in the quotes' recording dates. It can't judge meaning ("quit" versus
 /// "never quit"); that needs a reader or a second model pass.
 enum SentenceCheck {
-    static func problems(in sentence: String, citations: [Citation], calendar: Calendar) -> [String] {
+    static func problems(in sentence: String, citations: [VerifiedQuote], calendar: Calendar) -> [String] {
         let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard QuoteLocator.wordCount(trimmed) >= 4 else { return ["too short to be an answer"] }
         var known = Set(citations.flatMap { QuoteLocator.words(in: $0.text.replacingOccurrences(of: "-", with: " ")).map(\.key) })
@@ -436,20 +422,21 @@ final class EvidenceAnswerer {
     var limits = PackingLimits()
     var searchOptions = SearchOptions()
     var calendar: Calendar
+    /// "Today", for relative periods like "last summer"; fixed in the benchmark.
+    var now: Date
 
-    init(index: RetrievalIndex, reranker: (any PassageEmbedder)?, generator: (any AnswerGenerator)?, calendar: Calendar = .current, lookup: @escaping (String) -> IndexableEntry?) {
+    init(index: RetrievalIndex, reranker: (any PassageEmbedder)?, generator: (any AnswerGenerator)?, calendar: Calendar = .current, now: Date = .now, lookup: @escaping (String) -> IndexableEntry?) {
         self.index = index
         self.reranker = reranker
         self.generator = generator
         self.calendar = calendar
+        self.now = now
         self.lookup = lookup
     }
 
-    var resolver: CitationResolver { CitationResolver(maxWords: index.maxWords, lookup: lookup) }
-
     /// Search alone: what the person sees without asking the model.
     func search(_ question: String) throws -> [EntryHit] {
-        try index.search(question, options: searchOptions, reranker: reranker, limit: limits.entries, calendar: calendar)
+        try index.search(question, options: searchOptions, reranker: reranker, limit: limits.entries, now: now, calendar: calendar)
     }
 
     /// Runs only when the person asks for an answer.
@@ -468,8 +455,9 @@ final class EvidenceAnswerer {
 
         let packStart = clock.now
         let overhead = await generator?.overheadTokens(for: style) ?? 0
+        let periods = searchOptions.dates ? ((try? index.namedPeriods(in: question, now: now, calendar: calendar)) ?? []) : []
         let context = await ContextPacker.pack(
-            question: question, hits: hits, lookup: lookup, overheadTokens: overhead, limits: limits, calendar: calendar,
+            question: question, hits: hits, lookup: lookup, overheadTokens: overhead, limits: limits, periods: periods, calendar: calendar,
             count: { [generator] text in await generator?.tokenCount(text) ?? Self.estimateTokens(text) }
         )
         diagnostics.packSeconds = Self.seconds(packStart.duration(to: clock.now))
@@ -512,7 +500,7 @@ final class EvidenceAnswerer {
             let search = fallback(.noVerifiedQuotes, hits: hits, context: context, diagnostics: diagnostics)
             return JournalAnswer(outcome: .notFound, citations: [], related: search.citations, scope: context.scope, diagnostics: diagnostics)
         }
-        let citations = QuoteVerifier.citations(for: generated.reply.quotes, in: context, resolver: resolver, diagnostics: &diagnostics)
+        let citations = QuoteVerifier.quotes(for: generated.reply.quotes, in: context, lookup: lookup, diagnostics: &diagnostics)
             .sorted { ($0.recordedAt, $0.range.location) < ($1.recordedAt, $1.range.location) }
         guard !citations.isEmpty else {
             return fallback(.noVerifiedQuotes, hits: hits, context: context, diagnostics: diagnostics)
@@ -527,27 +515,24 @@ final class EvidenceAnswerer {
 
     /// Plain search results: the best passage of each entry searched, best first.
     func fallback(_ reason: FallbackReason, hits: [EntryHit], context: AnswerContext, diagnostics: AnswerDiagnostics) -> JournalAnswer {
-        var citations: [Citation] = []
-        for packed in context.passages {
-            guard !citations.contains(where: { $0.entry == packed.passage.entry }),
-                  let best = hits.first(where: { $0.entry == packed.passage.entry })?.passages.first,
-                  let shown = context.passages.first(where: { $0.passage.id == best.id }),
-                  case .valid(let entry, let passage) = resolver.check(shown)
+        var citations: [VerifiedQuote] = []
+        let packed = Set(context.passages.map(\.passage.id))
+        for hit in hits {
+            // The entry's best passage among those packed, read through the resolver.
+            guard let best = hit.passages.first(where: { packed.contains($0.id) }),
+                  let quote = VerifiedQuote.resolve(best, in: lookup(hit.entry))
             else { continue }
-            citations.append(Citation(
-                passageID: passage.id, entry: entry.id, recordedAt: entry.recordedAt, range: passage.range, text: shown.text,
-                audioStart: passage.audioStart, audioEnd: passage.audioEnd
-            ))
+            citations.append(quote)
         }
         return JournalAnswer(outcome: .searchResults(reason), citations: citations, scope: context.scope, diagnostics: diagnostics)
     }
 
     /// Re-checks an answer still on screen after the journal changed: quotes
-    /// from deleted or re-transcribed entries go, and so does the AI sentence,
+    /// from deleted, re-transcribed or re-timed entries go, and so does the AI sentence,
     /// which may have relied on them.
     func revalidated(_ answer: JournalAnswer) -> JournalAnswer {
         var answer = answer
-        let kept = answer.citations.filter(resolver.stillValid)
+        let kept = answer.citations.filter { $0.isCurrent(in: lookup($0.entry)) }
         guard kept.count != answer.citations.count else { return answer }
         answer.citations = kept
         answer.sentence = nil

@@ -40,8 +40,8 @@ struct EvidenceAnswerEvaluation {
         let lookup = { (id: String) in byID[id] }
         let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
         try index.sync(entries)
-        let answerer = EvidenceAnswerer(index: index, reranker: reranker, generator: generator, calendar: calendar, lookup: lookup)
-        let searchOnly = EvidenceAnswerer(index: index, reranker: reranker, generator: nil, calendar: calendar, lookup: lookup)
+        let answerer = EvidenceAnswerer(index: index, reranker: reranker, generator: generator, calendar: calendar, now: DateScopeTests.now, lookup: lookup)
+        let searchOnly = EvidenceAnswerer(index: index, reranker: reranker, generator: nil, calendar: calendar, now: DateScopeTests.now, lookup: lookup)
         if reranker == nil { searchOnly.searchOptions.rerank = false; answerer.searchOptions.rerank = false }
         // UNFOLD_ANSWER_ENTRIES=8 widens the context beyond #50's recommended five entries.
         if let wider = ProcessInfo.processInfo.environment["UNFOLD_ANSWER_ENTRIES"].flatMap(Int.init) {
