@@ -27,10 +27,14 @@ absolute() {
 check() {
   products="$1/Build/Products"
   [ -d "$products" ] || { echo "No build products in $1." >&2; exit 1; }
-  if grep -rlF "$UNFOLD_ID" "$products" >&2; then
-    echo "Refusing: the files above mention Unfold's bundle ID ($UNFOLD_ID)." >&2
-    exit 1
-  fi
+  # grep exits 1 only when it read everything and found nothing; an error (2) refuses too.
+  status=0
+  grep -rlF "$UNFOLD_ID" "$products" >&2 || status=$?
+  case $status in
+  1) ;;
+  0) echo "Refusing: the files above mention Unfold's bundle ID ($UNFOLD_ID)." >&2; exit 1 ;;
+  *) echo "Refusing: couldn't search every file in $products." >&2; exit 1 ;;
+  esac
   found=0
   for bundle in $(find "$products" -maxdepth 3 \( -name '*.xctest' -o -name '*.app' \) -not -path '*/PlugIns/*'); do
     plist="$bundle/Info.plist"
@@ -96,6 +100,9 @@ collect)
       done
       name=$(plutil -extract "$t.attachments.$a.suggestedHumanReadableName" raw -o - "$manifest")
       file=$(plutil -extract "$t.attachments.$a.exportedFileName" raw -o - "$manifest")
+      case "$file" in
+      "" | . | .. | */*) echo "Refusing: the manifest names an unexpected file ($file). Raw output is in $raw." >&2; exit 1 ;;
+      esac
       case "$name" in
       capability-probe*.md | retrieval-report*.md)
         cp "$raw/attachments/$file" "$staging/$test_name-$a.md" ;;
@@ -105,10 +112,13 @@ collect)
     t=$((t + 1))
   done
   ls "$staging"/*.md > /dev/null 2>&1 || { echo "No reports found in $result. Raw output is in $raw." >&2; exit 1; }
-  if grep -lF -f "$forbidden" "$staging"/*.md >&2; then
-    echo "Refusing: the reports above contain the device's name or identifier, or a /Users/ path. Nothing was copied. Raw output is in $raw." >&2
-    exit 1
-  fi
+  status=0
+  grep -lF -f "$forbidden" "$staging"/*.md >&2 || status=$?
+  case $status in
+  1) ;;
+  0) echo "Refusing: the reports above contain the device's name or identifier, or a /Users/ path. Nothing was copied. Raw output is in $raw." >&2; exit 1 ;;
+  *) echo "Refusing: couldn't check every report. Nothing was copied. Raw output is in $raw." >&2; exit 1 ;;
+  esac
 
   out="docs/research/iphone-validation/$label"
   rm -rf "$out"
