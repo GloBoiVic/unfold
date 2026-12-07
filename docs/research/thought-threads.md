@@ -193,7 +193,9 @@ Noted, not made (the Retrieval files belong to #58):
 
 ## Still Needs the iPhone
 
-For the one combined session being prepared for #48 and #50, on the owner's iPhone, fictional journal only, a build installed only when the owner asks:
+The combined session for #48 and #50 ran on the owner's iPhone on 6 December 2026 ([iphone-validation.md](iphone-validation.md)). It didn't run the thread tests, so the items below are still open. What it measured that bears on them, from #50's tests (*measured*, with other tests running alongside, so upper bounds): embedding one passage took 17.7 to 19.5 ms (Mac about 10 ms), and search with re-ranking of 30 passages took 0.8 s median and 1.2 s p95 on the five-year journal (Mac 0.34 s). A thread re-ranks more passages than search, so expect about the same two-and-a-half-fold slowdown over the Mac's 0.33 s. *That's an estimate, not a measurement.* The keyword-and-dates fallback took 5 ms at five years. Offline first use couldn't be tested, because iOS won't launch a reinstalled development build without a network.
+
+Still to measure on the iPhone, with a fictional journal only:
 
 1. **Thread time on a five-year fictional journal**, recommended settings: median and p95 (Mac: 0.33 s and 0.40 s). It re-ranks up to 30 + 6 per year passages, so it depends on the per-passage embedding time #58 already lists.
 2. **Thread time without the embedding assets** (Airplane Mode before iOS downloads them): the keywords-and-dates fallback (Mac: 4 ms on the benchmark).

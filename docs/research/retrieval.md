@@ -7,10 +7,10 @@ Research for issue #50, part of #47. It asks which search, built only from Apple
 1. **Leading candidate: keyword search over short passages, then a second look by Apple's on-device word-meaning model at search time.** Unfold would split each transcript into passages of about 40 words, keep a keyword index of them (SQLite full-text search, built into iOS), move matches from a period the question names ("spring 2023") up, and re-rank the top 30 keyword matches with Apple's contextual embedding (Natural Language). Only the keyword index is stored. The embedding runs only while searching and nothing it computes is kept. It is the leading candidate, not approved for production (#59).
 2. **It's a large improvement but doesn't meet every target.** It finds a right entry on the first screen far more often than the keyword baseline and meets the contradiction target. It falls about two questions short on Recall@5 and one short on Precision@R and time coverage, and misses Recall@10 and the decoy target. Table below.
 3. **The usual "semantic search" doesn't work well here.** Storing one embedding vector per passage and comparing it with the question (the common approach) did worse than keywords alone. Combining it with keywords also did worse than the recommendation (Recall@5 0.69). It would also take about 126 MB and five minutes of embedding for five years of entries. What works is comparing the question word by word with each passage's words in context (called late interaction). That's too big to store for every passage, so the recommendation does it only for the top 30 passages at search time.
-4. **It's small and fast on the Mac.** For a fictional five-year journal (3,650 entries, 940,000 words): a 12 MB index built in under 6 seconds, a search in about a third of a second, and under a fifth of a second to add, update or delete an entry. The embedding doesn't need Apple Intelligence, so search works with it off. Without the embedding's assets (for example a first use in Airplane Mode before iOS has downloaded them), search falls back to keywords and dates in 3 ms, with Recall@5 dropping from 0.75 to 0.63. The iPhone is unmeasured.
+4. **It's small, and fast enough on the iPhone.** For a fictional five-year journal (3,650 entries, 940,000 words) on the owner's iPhone: a 12 MB index built in 9.5 seconds, a search in about 0.8 s (1.2 s at p95), and a third of a second or less to add, update or delete an entry. That's about two and a half times the Mac's search time (0.34 s), almost all of it the embedding. Re-ranking 50 passages instead of 30 took 1.4 s, so 30 stays the recommendation, and Unfold should show keyword results at once and reorder them when re-ranking finishes. The phone was also running the #48 probe during these timings, so they're upper bounds. The embedding doesn't need Apple Intelligence, so search works with it off. Without the embedding's assets (for example a first use in Airplane Mode before iOS has downloaded them), search falls back to keywords and dates in about 5 ms on the iPhone, with Recall@5 dropping from 0.75 to 0.63. *Measured on Mac and iPhone; first use offline unmeasured.*
 5. **Search can't prove a memory is missing.** The re-ranking scores of missing-answer questions overlap with those of answerable ones, so no cut-off separates them, and no search can show that something was never said. Unfold should only ever say what it didn't find in what it searched ("Not found in the 6 passages searched, all time"), never "not in your journal". The research docs and mockups now say it that way.
 6. **Some things it won't find.** It finds entries linked only by meaning (Connect questions) about one time in five; Connect is deferred (#59). If a question shares no words with the entry, the keyword step never passes that entry to the re-ranker. Real transcripts with recognition errors will make this worse than on this clean benchmark.
-7. **Privacy holds.** Results appear only in Unfold's own screens, behind its lock when the lock is on: no Spotlight, no system search, no network. The file itself would have the journal's Data Protection class (to be confirmed on the iPhone). Deleting or re-transcribing an entry scrubs the old words from the index file, even when the app is killed partway through, which the tests check byte for byte on the Mac. An entry the person deletes never comes back. Nothing built on a passage can show words that are no longer in the transcript. You chose to keep the index in Caches, outside iPhone backups (#59).
+7. **Privacy holds.** Results appear only in Unfold's own screens, behind its lock when the lock is on: no Spotlight, no system search, no network. On the iPhone, an index file in Caches got the same Data Protection class Unfold sets for its recordings (readable after the first unlock). Deleting or re-transcribing an entry scrubs the old words from the index file, even when the app is killed partway through, which the tests check byte for byte, on the Mac and on the iPhone's SQLite. An entry the person deletes never comes back. Nothing built on a passage can show words that are no longer in the transcript. You chose to keep the index in Caches, outside iPhone backups (#59).
 8. **Dates help, and are shown, never used to hide.** On 53 questions written alongside the date reader (a regression check, not an independent accuracy measure), it got the intended period exactly 41 times and was wrong once. Dates only reorder results, and the period is returned so the screen can show it. A date about an event recorded later can lower the right entry, but never removes it from the ranked list. It can fall below the first screen: when ten or more entries from the named period match, they fill a page of ten (tested). On the benchmark's 15 dated questions, that happened to none.
 9. **One target probably measures the wrong thing.** Four of the six decoy failures come from missing-answer questions. There, any related entry on the first screen counts as a failure because nothing outranks it, so any search that shows results fails them. On answerable questions the decoy rate is 0.13, within the target. The targets are unchanged; proposals are in `evaluation.md` under Proposed Metric Revisions (Not Adopted).
 
@@ -101,7 +101,7 @@ The index is derived data. It never writes to the journal, and the journal never
 
 **Recording can't be affected.** The test `indexFailureNeverTouchesRecording` records and transcribes an entry, then makes the index fail every way the prototype can (an unopenable file, an embedder that always throws). It then records and transcribes a second entry and checks that both audio files and the first entry's transcript, timings and status are unchanged. Reading the journal for the index leaves the database with no unsaved changes. In the app, sync would run after transcription finishes, never inside the recording or transcription path, and its errors would only mean slightly stale search results.
 
-**Deleting really deletes.** SQLite's full-text index deletes lazily: without extra work, a deleted entry's indexed words stayed in the file (the test fails without the fix). The prototype turns on `secure_delete`, which overwrites deleted data with zeros, and merges the full-text index after every delete. That takes 0.03 s even at five years. Re-transcription scrubs the replaced wording the same way (also tested). The file doesn't shrink after deletes (freed space is zeroed and reused). As a second layer, FTS5's own `secure-delete` option (SQLite 3.44 and later) removes a deleted entry's words from the full-text index as the rows are deleted, before the merge. The tests run with it on and off, so each layer is checked on its own. These byte checks ran on the Mac's SQLite 3.54; the iPhone session (#61) repeats them on iOS's SQLite.
+**Deleting really deletes.** SQLite's full-text index deletes lazily: without extra work, a deleted entry's indexed words stayed in the file (the test fails without the fix). The prototype turns on `secure_delete`, which overwrites deleted data with zeros, and merges the full-text index after every delete. That takes 0.03 s even at five years. Re-transcription scrubs the replaced wording the same way (also tested). The file doesn't shrink after deletes (freed space is zeroed and reused). As a second layer, FTS5's own `secure-delete` option (SQLite 3.44 and later) removes a deleted entry's words from the full-text index as the rows are deleted, before the merge. The tests run with it on and off, so each layer is checked on its own. These byte checks passed on the Mac's SQLite 3.54 and on the iPhone's (also 3.54.0, with FTS5's `secure-delete` available).
 
 ### Interrupted Deletion and Re-transcription
 
@@ -164,7 +164,7 @@ The two that get worse are both about a row with Nell at Nan's funeral in Februa
 
 ## Costs on the Mac
 
-MacBook Pro (M4 Pro, 24 GB), macOS 27.2, release build, final run. Times varied by up to 25% between runs on the same Mac; the earlier run was faster throughout. **None of this predicts the iPhone**: the embedding model may run several times slower there.
+MacBook Pro (M4 Pro, 24 GB), macOS 27.2, release build, final run. Times varied by up to 25% between runs on the same Mac; the earlier run was faster throughout. The iPhone's numbers are in [On the iPhone](#on-the-iphone-6-december-2026); search there took about two and a half times as long.
 
 | | Benchmark (116 entries, 7,633 words) | Five years (3,650 entries, 940,639 words) |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ MacBook Pro (M4 Pro, 24 GB), macOS 27.2, release build, final run. Times varied 
 | Memory | Loading the embedding model added 3 to 13 MB (three runs); searching added under 1 MB | same |
 | Stored vectors, for comparison | 1.3 MB, 3.6 s to build | about 126 MB and 5 minutes (10 ms per passage), extrapolated from one year |
 
-Search time is almost all embedding: about 10 ms per passage, so re-ranking 30 passages costs about a third of a second whatever the journal's size. If the iPhone is much slower, Unfold can show keyword results at once and reorder them when re-ranking finishes, or re-rank fewer passages.
+Search time is almost all embedding: about 10 ms per passage, so re-ranking 30 passages costs about a third of a second whatever the journal's size. On the iPhone it's about 18 to 20 ms per passage, so 0.8 s; Unfold can show keyword results at once and reorder them when re-ranking finishes, or re-rank fewer passages.
 
 ## Privacy, Offline and Backups
 
@@ -187,7 +187,7 @@ Search time is almost all embedding: about 10 ms per passage, so re-ranking 30 p
 
 **What the index contains.** The keyword index holds each passage's text and its stemmed words, so it's as sensitive as the transcripts themselves. A text-free variant is possible (FTS5 can index without storing text, with the passages read from the journal instead), but its indexed words still reveal most of what was said. Treat the index exactly like the journal.
 
-**File protection.** On the iPhone, the file would get the same protection as the journal (readable after the first unlock; to be confirmed on the device in #61), so the index can be updated after a transcription finishes while the phone is locked. Stricter protection (`complete`) would allow updates only while the phone is unlocked.
+**File protection.** On the iPhone, the file would get the same protection as the journal (readable after the first unlock; on the iPhone, a test index in the host app's Caches got exactly this class by default), so the index can be updated after a transcription finishes while the phone is locked. Stricter protection (`complete`) would allow updates only while the phone is unlocked.
 
 **Backups (reported, not changed).** Where the file lives decides whether backups include it:
 
@@ -197,7 +197,7 @@ Search time is almost all embedding: about 10 ms per passage, so re-ranking 30 p
 | Caches | No | iOS may delete it when storage is low; Unfold rebuilds it (about 6 seconds for five years on the Mac). |
 | Memory only | No, nothing on disk | Built again on the first search after each launch (3.4 s for five years on the Mac). |
 
-**Decided (#59): Caches, outside iPhone backups.** The index adds nothing a backup needs, since it's rebuilt from the journal in seconds, and keeping it out avoids a second copy of the journal's text in backups. If iOS clears Caches, Unfold rebuilds the index. The backup exclusion still has to be confirmed on the iPhone.
+**Decided (#59): Caches, outside iPhone backups.** The index adds nothing a backup needs, since it's rebuilt from the journal in seconds, and keeping it out avoids a second copy of the journal's text in backups. If iOS clears Caches, Unfold rebuilds the index. On the iPhone, setting the backup exclusion on a file in Caches stuck; Caches isn't backed up either way.
 
 ## What Fails
 
@@ -218,17 +218,38 @@ The targets are unchanged. Proposals, with scores under the current and proposed
 - **Contradiction coverage** can't separate systems on this benchmark: every pair shares its key word.
 - **Passage@5** (proposed, no target): the share of needed evidence where the quote shown for a first-screen entry is the right one. The recommendation scores 0.57.
 
-## Still Needs the iPhone
+## On the iPhone (6 December 2026)
 
-One combined session with #48's open items, on the owner's iPhone, with fictional data only and nothing installed until the owner asks. The procedure is in [iphone-validation.md](iphone-validation.md):
+Measured on the owner's iPhone (iOS 27) with the validation host app, fictional data only, network on, not charging. Reports: [iphone-validation/online/](iphone-validation/online/); session notes, battery and heat: [iphone-validation/notes.md](iphone-validation/notes.md). Swift Testing ran these tests at the same time as #48's probe, which kept the language model busy, so the timings are upper bounds.
 
-1. **Embedding speed:** time per passage for `NLContextualEmbedding`, and the resulting search time with re-ranking of 30 and 50 passages (Mac: about 10 ms per passage, a third of a second per search).
-2. **Index build for a five-year fictional journal:** time, peak memory, and battery and heat during the build (Mac: 5.6 s).
-3. **Memory while searching:** with the embedding model loaded (Mac: +3 to 13 MB).
-4. **Airplane Mode first use:** whether the embedding assets are already on the iPhone, and whether search falls back cleanly when they're missing.
-5. **The index file's protection class and backup exclusion** in Caches, checked on the device.
-6. **The scrub on iOS's SQLite:** the byte-for-byte deletion and interruption tests, run on the iPhone.
-7. **Real speech:** with the owner's agreement and on fictional recordings only, how recognition errors affect the keyword step.
+| Five-year fictional journal (3,650 entries) | Mac (M4 Pro) | iPhone |
+| --- | --- | --- |
+| Search, recommended (re-rank 30) | 341 ms median, 360 ms p95 | 798 ms median, 1,180 ms p95 |
+| Search, re-rank 50 | 566 ms median, 589 ms p95 | 1,372 ms median, 2,155 ms p95 |
+| Search, keyword + dates only (fallback) | 3.3 ms median, 6.6 ms p95 | 5.1 ms median, 9.2 ms p95 |
+| Index build | 5.6 s (3.4 s in memory only) | 9.5 s (6.4 s in memory only) |
+| Index size | 12 MB; 14.3 MB after updates | 11.7 MB; 14.3 MB after updates |
+| Sync with nothing changed | 0.14 s | 0.25 s |
+| Re-index, delete, add one entry | 0.17 s, 0.03 s, 0.14 s | 0.31 s, 0.01 s, 0.25 s |
+| Embedding one passage | about 10 ms | 17.7 to 19.5 ms |
+| Stored vectors, for comparison | about 126 MB and 5 minutes | about 126 MB and 9 minutes |
+
+Also measured on the iPhone:
+
+- **Relevance is the same.** The date-policy test re-ranks with the contextual embedding on the benchmark, and its scores on the phone matched the Mac's exactly (recommended: Recall@5 0.75, Recall@10 0.84, Precision@R 0.58, time coverage 0.78, decoy rate 0.32). The full benchmark test failed at its start (below), so the other variants weren't re-run on the phone.
+- **Memory:** the test process peaked at 75 MB across the whole run, probe included. Loading the contextual embedding model added nothing measurable in one test and about 5 MB in the probe.
+- **Embedding assets:** already on the phone. The model loaded in 49 ms. Once, at the very start of the run, the check for the assets said they were missing (the benchmark test stopped there), although later checks in the same run found them. The simulator showed the same thing. A production version should check again later rather than trust one early answer.
+- **The scrub:** all byte-for-byte deletion, interruption and stale-reference tests passed on iOS's SQLite 3.54.0, with FTS5's `secure-delete` available.
+- **The index file in Caches:** Data Protection "complete until first user authentication", and the backup exclusion stuck.
+- **Battery and heat:** over the whole 19-minute run (probe and retrieval together), the battery fell from 60% to 55% and the thermal state went from nominal to "fair". The phone felt warm, with no warning.
+
+### Still Needs the iPhone
+
+1. **First use in Airplane Mode.** Couldn't run: iOS won't launch a development build that `xcodebuild` has just reinstalled while offline ([iphone-validation.md](iphone-validation.md#the-session-6-december-2026) suggests another way). The assets were already on the phone, so the missing-assets case can't be reproduced on it anyway.
+2. **Timings with nothing else running.** Run the retrieval tests on their own.
+3. **The rest of the benchmark on the phone.** Only the date-policy variants were re-run there. Relevance is deterministic, and these matched the Mac exactly.
+4. **Battery over a long indexing run on its own.** This run used 5% in 19 minutes of mixed model and indexing work.
+5. **Real speech:** with the owner's agreement and on fictional recordings only, how recognition errors affect the keyword step.
 
 ## How It Was Measured
 

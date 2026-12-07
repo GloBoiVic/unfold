@@ -1,6 +1,15 @@
-# iPhone Validation for #48 and #50 (Prepared, Not Run)
+# iPhone Validation for #48 and #50
 
-One session on the owner's iPhone measures what the Mac couldn't for the on-device research (#48, [apple-on-device.md](apple-on-device.md)) and the retrieval prototype (#50, [retrieval.md](retrieval.md)). It uses fictional data only. Nothing in this PR has been run on a phone.
+One session on the owner's iPhone measures what the Mac couldn't for the on-device research (#48, [apple-on-device.md](apple-on-device.md)) and the retrieval prototype (#50, [retrieval.md](retrieval.md)). It uses fictional data only.
+
+## The Session (6 December 2026)
+
+Run 1 (network on, wireless) ran: 33 tests, one of which failed at its start (the benchmark test; see the notes). Its reports are in [iphone-validation/online/](iphone-validation/online/), and the measurements are written up in the "Still Needs the iPhone" sections of [apple-on-device.md](apple-on-device.md#still-needs-the-iphone) and [retrieval.md](retrieval.md#still-needs-the-iphone). Run 2 (Airplane Mode) couldn't run: iOS won't launch a development build that `xcodebuild` has just reinstalled while the phone is offline (below). What happened, with battery, heat and cleanup, is in [iphone-validation/notes.md](iphone-validation/notes.md).
+
+Two lessons for any future session:
+
+- **Run the probe and the retrieval tests separately.** Swift Testing ran the suites in parallel, so the retrieval timings were measured while the language model was busy, and the other way round. Pass one suite per `-only-testing` run, or turn off parallel testing (`-parallel-testing-enabled NO`; check that Swift Testing honours it in that Xcode).
+- **Airplane Mode can't be tested by reinstalling.** Each `xcodebuild test-without-building` reinstalls the host app, and iOS has to verify the developer profile over the network before it launches a newly installed development build. Trusting the developer while online and going offline again didn't help, because the next run reinstalled the app. An alternative, not implemented: build the offline check into the host app itself (for example a button that runs the first-use measurement and shows the report), install and open it once while online, then turn on Airplane Mode and open it from the Home Screen, with no reinstall. Search in Unfold itself, once it exists, can be checked offline the same way.
 
 ## The First Attempt (6 December 2026)
 
@@ -123,7 +132,7 @@ The owner does the phone steps. Commands run from the repository's top folder.
 
    Then save the reports: `./scripts/iphone-validation.sh collect /tmp/unfold-validation-online.xcresult online "$UDID" "$NAME"`.
 8. Note the battery level again and how warm the phone felt during Run 1 (cool, warm, hot), and whether iOS showed a temperature warning.
-9. **Run 2, Airplane Mode** (second install of the host app; covered by the owner's request, or ask again now). Plug the cable back in, since the wireless connection stops in Airplane Mode. Turn on Airplane Mode in Control Center and check Wi-Fi is off too. Run only the first-use check and the probe's model section:
+9. **Run 2, Airplane Mode** (second install of the host app; covered by the owner's request, or ask again now). *This step didn't work in the 6 December session: iOS refused to launch the reinstalled development build while offline. See [The Session](#the-session-6-december-2026) for an alternative.* Plug the cable back in, since the wireless connection stops in Airplane Mode. Turn on Airplane Mode in Control Center and check Wi-Fi is off too. Run only the first-use check and the probe's model section:
 
    ```sh
    TEST_RUNNER_UNFOLD_CAPABILITY_PROBE=1 TEST_RUNNER_UNFOLD_PROBE_ONLY=model \
@@ -153,7 +162,7 @@ The repository is public, so `collect` copies only the Markdown reports, never t
 - It refuses, and copies nothing, if any report contains the UDID or name given to it, the `deviceId` or `deviceName` in the manifest, or a `/Users/` path. A device named just "iPhone" isn't checked by name, since that word is in every report and identifies nothing.
 - The label may use only letters, digits, `_` and `-`. Collecting the same label again replaces the earlier copy, and only once the new reports pass the check.
 
-Read the reports before committing: they should hold fictional data and measurements only. The findings then go into [apple-on-device.md](apple-on-device.md) and [retrieval.md](retrieval.md), replacing their "Still Needs the iPhone" items, in a follow-up PR.
+Read the reports before committing: they should hold fictional data and measurements only. The 6 December reports also had the device's model code, iOS build number and hardware board replaced by hand (the folder's README says so), since `collect` doesn't check for those.
 
 ## Afterwards
 
