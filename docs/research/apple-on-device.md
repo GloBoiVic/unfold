@@ -241,6 +241,8 @@ These can't be measured on the Mac. They need the owner's iPhone (a build instal
 5. Refusal behavior with the same fictional passages, in case the iPhone model differs.
 6. Battery and heat during a long indexing run.
 
+The session that measures these, together with #50's open items, is prepared in [iphone-validation.md](iphone-validation.md).
+
 ## Sources
 
 - iOS 27.2 SDK interface files in Xcode 27.2: `FoundationModels.swiftinterface`, `_CoreSpotlight_FoundationModels.swiftinterface`, Core Spotlight and Natural Language headers, and Xcode's `Evaluations.swiftinterface`.
