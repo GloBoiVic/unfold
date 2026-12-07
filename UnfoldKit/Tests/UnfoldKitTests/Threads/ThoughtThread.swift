@@ -7,8 +7,8 @@ import Foundation
 /// person is looking at ("follow this thought").
 enum ThreadSeed: Hashable, Sendable {
     case question(String)
-    /// A passage ID (`<entry>@<location>+<length>`).
-    case passage(String)
+    /// A passage as #58 cites it: range, words and the fingerprints of what it was cut from.
+    case passage(Citation)
 }
 
 /// Why a stop is in a thread. Every link says what kind it is, which
@@ -52,22 +52,26 @@ struct ThreadLink: Hashable, Sendable {
 }
 
 /// A link the person made between two passages. A design option only: the
-/// prototype never stores one.
+/// prototype never stores one. Both ends are kept as #58 keeps citations, so
+/// a re-transcription can't make the link point at different words.
 struct UserLink: Hashable, Sendable {
-    let from: String
-    let to: String
+    let from: Citation
+    let to: Citation
     let createdAt: Date
 }
 
 /// One moment in a thread: the person's own words, where they are in the
 /// transcript and audio, when they were said, and why they are here.
 struct ThreadStop: Sendable {
-    let passage: Passage
+    let passage: IndexedPassage
     let recordedAt: Date
     /// Earlier periods the quote itself names ("back in summer 2019").
     let eventDates: [DateInterval]
-    /// Exactly the transcript's text at `passage.range`, checked when the thread was built.
+    /// Exactly the transcript's text at `passage.range`, from `PassageResolver` when the thread was built.
     let quote: String
+    /// Where the quote is in the recording, from the current word timings.
+    let audioStart: TimeInterval?
+    let audioEnd: TimeInterval?
     let links: [ThreadLink]
     /// Relevance to the seed; only used to choose stops, never shown.
     let score: Double
@@ -79,13 +83,13 @@ struct ThreadStop: Sendable {
 /// A short, temporary, chronological list of passages about one thought.
 /// It makes no claim about how the person changed; it only shows their words in order.
 struct ThoughtThread: Sendable {
-    enum Note: Hashable, Sendable {
+    enum Note: Equatable, Sendable {
         /// Nothing in the journal matched.
         case nothingFound
         /// Every stop falls in one period, so the thread can't show a development.
         case singlePeriod
-        /// A passage named by a link no longer exists in its transcript (re-transcribed or deleted) and was left out.
-        case staleLinkDropped(String)
+        /// A passage (by ID) no longer matches its transcript or timings, or its entry is gone, so it was left out.
+        case dropped(String, Resolution)
     }
 
     let seed: ThreadSeed
@@ -108,7 +112,8 @@ enum EventDates {
         let pattern = /(?i)\b(?:in|since)\s+((?:(?:january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter)\s+(?:of\s+)?)?(?:19|20)\d\d)\b/
         var found: [DateInterval] = []
         for match in text.matches(of: pattern) {
-            for period in DateScope.periods(in: String(match.output.1), calendar: calendar) where period.end <= recordedAt && !found.contains(period) {
+            for period in DateScope.periods(in: String(match.output.1), now: recordedAt, calendar: calendar).map(\.interval)
+            where period.end <= recordedAt && !found.contains(period) {
                 found.append(period)
             }
         }
@@ -118,36 +123,41 @@ enum EventDates {
 
 // MARK: Quotes
 
-/// Turns a passage ID back into the person's words, checked against the
-/// transcript as it is now. A passage whose transcript changed since the ID
-/// was made (re-transcription) or whose entry is gone resolves to nil, so a
-/// thread can't show words that are no longer there.
-///
-/// Note for the rebase onto #58: replace this with #58's stale-ID resolver
-/// once it lands, so threads, search and answers resolve IDs the same way.
+/// Every word a thread shows goes through #58's `PassageResolver`, which
+/// checks it against the entry as it is now: a passage whose transcript or
+/// timings changed since it was indexed or cited, or whose entry is gone, is
+/// refused, so a thread can't show words or audio times that are no longer there.
 struct ThreadQuotes {
     let entries: [String: IndexableEntry]
-    let maxWords: Int
-    private var cache: [String: [String: Passage]] = [:]
 
-    init(entries: [IndexableEntry], maxWords: Int) {
+    init(entries: [IndexableEntry]) {
         self.entries = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        self.maxWords = maxWords
     }
 
-    mutating func resolve(_ id: String) -> (passage: Passage, quote: String)? {
-        guard let at = id.lastIndex(of: "@") else { return nil }
-        let entryID = String(id[..<at])
-        guard let entry = entries[entryID] else { return nil }
-        if cache[entryID] == nil {
-            let passages = PassageChunker.passages(entry: entryID, transcript: entry.transcript, timings: entry.timings, maxWords: maxWords)
-            cache[entryID] = Dictionary(passages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    func resolve(_ passage: IndexedPassage) -> Resolution {
+        PassageResolver.resolve(passage, in: entries[passage.entry])
+    }
+
+    /// A cited passage (a seed or the end of a person's link) as an index
+    /// passage, or why it can't be shown.
+    func passage(for citation: Citation) -> Result<IndexedPassage, ThreadQuoteError> {
+        let resolution = PassageResolver.resolve(citation, in: entries[citation.entry])
+        guard case .current(_, let range, let start, let end) = resolution, let entry = entries[citation.entry] else {
+            return .failure(ThreadQuoteError(id: IndexedPassage.id(entry: citation.entry, range: citation.range), resolution: resolution))
         }
-        guard let passage = cache[entryID]?[id], let quote = QuoteLocator(entry.transcript).substring(passage.range) else { return nil }
-        return (passage, quote)
+        return .success(IndexedPassage(
+            id: IndexedPassage.id(entry: citation.entry, range: range), entry: citation.entry, range: range, context: range,
+            audioStart: start, audioEnd: end, textFingerprint: entry.textFingerprint, timingFingerprint: entry.timingFingerprint
+        ))
     }
 
-    func text(of passage: Passage) -> String? {
-        entries[passage.entry].flatMap { QuoteLocator($0.transcript).substring(passage.range) }
+    /// The current words of a passage, or nil if it can't be shown.
+    func text(of passage: IndexedPassage) -> String? {
+        if case .current(let text, _, _, _) = resolve(passage) { text } else { nil }
     }
+}
+
+struct ThreadQuoteError: Error {
+    let id: String
+    let resolution: Resolution
 }

@@ -28,8 +28,10 @@ struct ThoughtThreadTests {
                 #expect(QuoteLocator(entry.transcript).substring(stop.passage.range) == stop.quote)
                 #expect(stop.passage.id == "\(stop.entry)@\(stop.passage.range.location)+\(stop.passage.range.length)")
                 #expect(stop.recordedAt == entry.recordedAt)
-                // Synthetic timings: the audio position is that of the passage's first word.
-                #expect(stop.passage.audioStart != nil && stop.passage.audioEnd! > stop.passage.audioStart!)
+                // Synthetic timings: the audio position is that of the passage's first and last words.
+                let start = try #require(stop.audioStart), end = try #require(stop.audioEnd)
+                #expect(end > start)
+                #expect(stop.audioStart == stop.passage.audioStart)
             }
             #expect(Set(thread.ranked) == Set(thread.stops.map(\.entry)))
             #expect(thread.stops.count <= 10)
@@ -70,45 +72,54 @@ struct ThoughtThreadTests {
         let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
         try index.sync(entries)
         let builder = ThreadBuilder(index: index, entries: entries, reranker: WordHashEmbedder(), calendar: Self.utc)
-        let start = try #require(PassageChunker.passages(entry: "t1", transcript: entries[0].transcript, timings: entries[0].timings, maxWords: 40).first)
-        let unrelated = try #require(PassageChunker.passages(entry: "t6", transcript: entries[5].transcript, timings: entries[5].timings, maxWords: 40).first)
+        let start = try Self.citation(entries[0])
+        let unrelated = try Self.citation(entries[5])
         let made = Date(timeIntervalSince1970: 1_800_000_000)
-        let link = UserLink(from: start.id, to: unrelated.id, createdAt: made)
+        let link = UserLink(from: start, to: unrelated, createdAt: made)
 
         for strategy in Self.strategies {
             let without = try builder.thread(.question("allotment"), options: ThreadOptions(strategy: strategy))
             #expect(!without.stops.contains { $0.entry == "t6" }, "the unrelated entry shouldn't match on its own")
             let with = try builder.thread(.question("allotment"), options: ThreadOptions(strategy: strategy), userLinks: [link])
-            let stop = try #require(with.stops.first { $0.passage.id == unrelated.id })
+            let stop = try #require(with.stops.first { $0.entry == "t6" && $0.passage.range == unrelated.range })
+            #expect(stop.quote == unrelated.quote)
             #expect(stop.links.count == 1 && stop.links[0].kind == .userMade && stop.links[0].origin == .userMade(made))
-            #expect(stop.links[0].sources.map(\.passage) == [start.id])
+            #expect(stop.links[0].sources.map(\.passage) == [IndexedPassage.id(entry: "t1", range: start.range)])
             #expect(!stop.isInferred)
             // Nothing Unfold inferred is ever presented as the person's.
             #expect(with.stops.flatMap(\.links).filter(\.isUserMade).count == 1)
         }
     }
 
-    @Test("A passage whose transcript changed is left out, never shown with the wrong words")
+    @Test("A passage whose transcript or timings changed is left out, never shown with the wrong words or audio")
     func stalePassagesAreDropped() throws {
         var entries = Self.smallJournal
-        let old = try #require(PassageChunker.passages(entry: "t2", transcript: entries[1].transcript, timings: [], maxWords: 40).first)
-        let start = try #require(PassageChunker.passages(entry: "t1", transcript: entries[0].transcript, timings: [], maxWords: 40).first)
-        // t2 is re-transcribed: the old passage ID no longer matches its words.
-        entries[1] = IndexableEntry(id: "t2", recordedAt: entries[1].recordedAt, transcript: "Re-transcribed: " + entries[1].transcript, timings: [])
+        // Indexed before the changes below, as if sync hadn't run yet.
         let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
         try index.sync(entries)
+        let start = try Self.citation(entries[0])
+        let old = try Self.citation(entries[1])
+        let oldID = IndexedPassage.id(entry: "t2", range: old.range)
+        // t2 is re-transcribed; t3 keeps its words but gets new timings.
+        entries[1] = IndexableEntry(id: "t2", recordedAt: entries[1].recordedAt, transcript: "Re-transcribed: " + entries[1].transcript, timings: [])
+        entries[2] = IndexableEntry(id: "t3", recordedAt: entries[2].recordedAt, transcript: entries[2].transcript, timings: entries[2].timings.map {
+            WordTiming(range: $0.range, start: $0.start + 1, end: $0.end + 1)
+        })
         let builder = ThreadBuilder(index: index, entries: entries, reranker: WordHashEmbedder(), calendar: Self.utc)
 
-        let linked = try builder.thread(.question("allotment"), userLinks: [UserLink(from: start.id, to: old.id, createdAt: .now)])
-        #expect(!linked.stops.contains { $0.passage.id == old.id })
-        #expect(linked.notes.contains(.staleLinkDropped(old.id)))
+        for strategy in Self.strategies {
+            let thread = try builder.thread(.question("allotment"), options: ThreadOptions(strategy: strategy, floor: nil), userLinks: [UserLink(from: start, to: old, createdAt: .now)])
+            #expect(!thread.stops.contains { $0.entry == "t2" || $0.entry == "t3" })
+            #expect(thread.notes.contains(.dropped(oldID, .stale(.retranscribed))))
+            #expect(thread.notes.contains { if case .dropped(let id, .stale(.retimed)) = $0 { id.hasPrefix("t3@") } else { false } })
+        }
 
-        let seeded = try builder.thread(.passage(old.id))
+        let seeded = try builder.thread(.passage(old))
         #expect(seeded.stops.isEmpty)
-        #expect(seeded.notes == [.staleLinkDropped(old.id)])
+        #expect(seeded.notes == [.dropped(oldID, .stale(.retranscribed))])
 
-        let gone = try builder.thread(.passage("t99@0+10"))
-        #expect(gone.stops.isEmpty)
+        let gone = Citation(entry: "t99", range: QuoteRange(location: 0, length: 10), quote: "Deleted entry", textFingerprint: "x", timingFingerprint: "y")
+        #expect(try builder.thread(.passage(gone)).notes == [.dropped("t99@0+10", .missing)])
     }
 
     @Test("Spreading by period gives a quiet year a stop that plain search misses")
@@ -214,6 +225,12 @@ struct ThoughtThreadTests {
         let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
         try index.sync(entries)
         return (ThreadBuilder(index: index, entries: entries, reranker: reranker, calendar: utc), entries)
+    }
+
+    /// The entry's first passage, cited as #58 cites passages.
+    static func citation(_ entry: IndexableEntry) throws -> Citation {
+        let passage = try #require(PassageChunker.passages(entry: entry.id, transcript: entry.transcript, timings: entry.timings, maxWords: 40).first)
+        return try #require(Citation(passage: passage, in: entry))
     }
 
     static func entry(_ id: String, _ year: Int, _ text: String, month: Int = 6) -> IndexableEntry {

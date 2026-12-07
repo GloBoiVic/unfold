@@ -73,6 +73,8 @@ final class ThreadBuilder {
     let index: RetrievalIndex
     let reranker: (any PassageEmbedder)?
     let calendar: Calendar
+    /// Today, for questions with relative dates ("last summer").
+    let now: Date
     private var quotes: ThreadQuotes
     private let entries: [String: IndexableEntry]
     private let years: [DateInterval]
@@ -81,13 +83,14 @@ final class ThreadBuilder {
     private var tokens: [String: [[Float]]] = [:]
     /// Keep token vectors between threads, standing in for a stored graph's precomputation.
     var keepsTokens = false
-    private var allPassages: [Passage]?
+    private var allPassages: [IndexedPassage]?
 
-    init(index: RetrievalIndex, entries list: [IndexableEntry], reranker: (any PassageEmbedder)?, calendar: Calendar) {
+    init(index: RetrievalIndex, entries list: [IndexableEntry], reranker: (any PassageEmbedder)?, calendar: Calendar, now: Date = .now) {
         self.index = index
         self.reranker = reranker
         self.calendar = calendar
-        quotes = ThreadQuotes(entries: list, maxWords: index.maxWords)
+        self.now = now
+        quotes = ThreadQuotes(entries: list)
         entries = quotes.entries
         var frequency: [String: Int] = [:]
         for entry in list { for word in Set(QuoteLocator.words(in: entry.transcript).map(\.key)) { frequency[word, default: 0] += 1 } }
@@ -106,7 +109,7 @@ final class ThreadBuilder {
     }
 
     private struct Candidate {
-        var passage: Passage
+        var passage: IndexedPassage
         var keywordRank: Int?
         var meaning: Double?
         var links: [ThreadLink] = []
@@ -119,19 +122,23 @@ final class ThreadBuilder {
         if !keepsTokens { tokens = [:] }
         var notes: [ThoughtThread.Note] = []
         let text: String
-        var seedPassage: Passage?
+        var seedPassage: IndexedPassage?
         switch seed {
         case .question(let question):
             text = options.topicOnly ? ThreadTopic.topic(of: question) : question
-        case .passage(let id):
-            guard let found = quotes.resolve(id) else { return ThoughtThread(seed: seed, stops: [], ranked: [], notes: [.staleLinkDropped(id)]) }
-            text = found.quote
-            seedPassage = found.passage
+        case .passage(let citation):
+            switch quotes.passage(for: citation) {
+            case .failure(let error):
+                return ThoughtThread(seed: seed, stops: [], ranked: [], notes: [.dropped(error.id, error.resolution)])
+            case .success(let passage):
+                text = quotes.text(of: passage) ?? ""
+                seedPassage = passage
+            }
         }
 
         var chosen: [Candidate]
         if options.strategy == .hybrid {
-            let hits = try index.search(text, options: SearchOptions(rerank: reranker != nil, dates: true, rerankDepth: 30), reranker: reranker, limit: options.maxStops, calendar: calendar)
+            let hits = try index.search(text, options: SearchOptions(rerank: reranker != nil, dates: true, rerankDepth: 30), reranker: reranker, limit: options.maxStops, now: now, calendar: calendar)
             chosen = hits.enumerated().compactMap { rank, hit in
                 hit.passages.first.map { Candidate(passage: $0, keywordRank: rank, links: [ThreadLink(kind: .matchesSeed, origin: .inferred, sources: [], score: nil)], score: 1 / Double(rank + 1)) }
             }
@@ -146,34 +153,41 @@ final class ThreadBuilder {
         // The person's own links come in whatever their score, labelled as theirs.
         var ranked = chosen
         for stop in chosen {
-            for link in userLinks where link.from == stop.passage.id || link.to == stop.passage.id {
-                let other = link.from == stop.passage.id ? link.to : link.from
-                guard let found = quotes.resolve(other) else {
-                    notes.append(.staleLinkDropped(other))
+            for link in userLinks {
+                let ends = [link.from, link.to]
+                guard let near = ends.firstIndex(where: { $0.entry == stop.passage.entry && $0.range == stop.passage.range }) else { continue }
+                let other: IndexedPassage
+                switch quotes.passage(for: ends[1 - near]) {
+                case .failure(let error):
+                    notes.append(.dropped(error.id, error.resolution))
                     continue
+                case .success(let passage):
+                    other = passage
                 }
                 let userLink = ThreadLink(kind: .userMade, origin: .userMade(link.createdAt), sources: [source(stop.passage)], score: nil)
-                if let at = ranked.firstIndex(where: { $0.passage.id == found.passage.id }) {
+                if let at = ranked.firstIndex(where: { $0.passage.id == other.id }) {
                     ranked[at].links.append(userLink)
                 } else {
-                    ranked.append(Candidate(passage: found.passage, links: [userLink]))
+                    ranked.append(Candidate(passage: other, links: [userLink]))
                 }
             }
         }
 
         var stops: [ThreadStop] = []
         for candidate in ranked {
-            // Every quote is checked against the transcript as it is now.
-            guard let found = quotes.resolve(candidate.passage.id) else {
-                notes.append(.staleLinkDropped(candidate.passage.id))
+            // Every quote is checked against the transcript and timings as they are now.
+            let resolution = quotes.resolve(candidate.passage)
+            guard case .current(let quote, _, let audioStart, let audioEnd) = resolution, let recorded = entries[candidate.passage.entry]?.recordedAt else {
+                notes.append(.dropped(candidate.passage.id, resolution))
                 continue
             }
-            guard let recorded = entries[found.passage.entry]?.recordedAt else { continue }
             stops.append(ThreadStop(
-                passage: found.passage,
+                passage: candidate.passage,
                 recordedAt: recorded,
-                eventDates: EventDates.read(in: found.quote, recordedAt: recorded, calendar: calendar),
-                quote: found.quote,
+                eventDates: EventDates.read(in: quote, recordedAt: recorded, calendar: calendar),
+                quote: quote,
+                audioStart: audioStart,
+                audioEnd: audioEnd,
                 links: candidate.links,
                 score: candidate.score
             ))
@@ -187,7 +201,7 @@ final class ThreadBuilder {
 
     // MARK: Spread and associative
 
-    private func gather(text: String, seedPassage: Passage?, options: ThreadOptions) throws -> [Candidate] {
+    private func gather(text: String, seedPassage: IndexedPassage?, options: ThreadOptions) throws -> [Candidate] {
         let seedLink = ThreadLink(kind: .matchesSeed, origin: .inferred, sources: [], score: nil)
         let keywordRows = try index.keywordRanking(text, depth: options.keywordDepth)
         let byRow = try index.passages(keywordRows)
@@ -196,7 +210,7 @@ final class ThreadBuilder {
         let periods = seedPassage == nil ? namedPeriods(in: text) ?? years : years
 
         var pool: [String: Candidate] = [:]
-        func add(_ passage: Passage) {
+        func add(_ passage: IndexedPassage) {
             guard pool[passage.id] == nil, period(of: passage.entry, in: periods) != nil else { return }
             pool[passage.id] = Candidate(passage: passage, keywordRank: keywordRank[passage.id], links: [seedLink])
         }
@@ -293,10 +307,10 @@ final class ThreadBuilder {
     // MARK: Links
 
     /// Passages linked to `from`, each with the link that found it.
-    private func links(from: Passage, queryWords: Set<String>, pool: [String: Candidate], options: ThreadOptions) throws -> [(Passage, ThreadLink)] {
+    private func links(from: IndexedPassage, queryWords: Set<String>, pool: [String: Candidate], options: ThreadOptions) throws -> [(IndexedPassage, ThreadLink)] {
         guard let text = quotes.text(of: from), let recorded = entries[from.entry]?.recordedAt else { return [] }
         let origin = [source(from)]
-        var found: [(Passage, ThreadLink)] = []
+        var found: [(IndexedPassage, ThreadLink)] = []
 
         // Shared uncommon words: the source's rarest words that appear in at least one other entry.
         let rare = uncommonWords(in: text).filter { !queryWords.contains($0) }.prefix(6)
@@ -325,7 +339,7 @@ final class ThreadBuilder {
         // The periods the source talks about: entries recorded then.
         for period in EventDates.read(in: text, recordedAt: recorded, calendar: calendar) {
             let then = entries.values.filter { period.contains($0.recordedAt) }.map(\.id).sorted()
-            var candidates: [Passage] = []
+            var candidates: [IndexedPassage] = []
             for id in then { candidates += try index.allPassages(of: id) }
             let sourceTokens = try reranker?.tokenVectors(for: text, contentOnly: true) ?? []
             let scored = try candidates.map { ($0, try meaning(sourceTokens, $0) ?? 0) }.sorted { $0.1 > $1.1 }
@@ -380,19 +394,19 @@ final class ThreadBuilder {
 
     // MARK: Helpers
 
-    private func everyPassage() throws -> [Passage] {
+    private func everyPassage() throws -> [IndexedPassage] {
         if let allPassages { return allPassages }
         let all = try entries.keys.sorted().flatMap { try index.allPassages(of: $0) }
         allPassages = all
         return all
     }
 
-    private func source(_ passage: Passage) -> ThreadLink.Source {
+    private func source(_ passage: IndexedPassage) -> ThreadLink.Source {
         ThreadLink.Source(passage: passage.id, recordedAt: entries[passage.entry]?.recordedAt ?? .distantPast)
     }
 
     /// Late interaction (as in #58): each query token's best match in the passage, averaged.
-    private func meaning(_ query: [[Float]], _ passage: Passage) throws -> Double? {
+    private func meaning(_ query: [[Float]], _ passage: IndexedPassage) throws -> Double? {
         guard let reranker, !query.isEmpty else { return nil }
         if tokens[passage.id] == nil { tokens[passage.id] = try reranker.tokenVectors(for: quotes.text(of: passage) ?? "", contentOnly: false) }
         let passageTokens = tokens[passage.id]!
@@ -408,7 +422,7 @@ final class ThreadBuilder {
 
     /// Periods the question names that have recordings, oldest first; nil if none.
     private func namedPeriods(in text: String) -> [DateInterval]? {
-        let named = DateScope.periods(in: text, calendar: calendar).filter { p in entries.values.contains { p.contains($0.recordedAt) } }
+        let named = ((try? index.namedPeriods(in: text, now: now, calendar: calendar)) ?? []).map(\.interval)
         return named.isEmpty ? nil : named.sorted { $0.start < $1.start }
     }
 

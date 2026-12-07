@@ -7,28 +7,28 @@ Each thread is at most 10 stops. Search targets are scored on the thread's entri
 
 | Strategy | Recall@5 | Recall@10 | Precision@R | Time cov. | Contra. cov. | Decoy rate | Decoys (answerable) | Median / p95 ms | Memory change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| #58 search called directly (check) | 0.78 | 0.87 | 0.59 | 0.78 | 1.00 | 0.32 | | | |
-| Hybrid (#58), question as asked | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | 0.13 | 232.314 / 310.409 | 304 KB |
-| Hybrid (#58), topic only | 0.71 | 0.82 | 0.63 | 0.83 | 1.00 | 0.32 | 0.13 | 183.919 / 295.301 | -272 KB |
-| Spread by year, no floor | 0.64 | 0.76 | 0.60 | 0.83 | 1.00 | 0.26 | 0.13 | 180.825 / 314.558 | 608 KB |
-| Spread by year, floor 0.80 | 0.66 | 0.74 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 172.413 / 312.279 | -896 KB |
-| Spread by year, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 171.095 / 323.040 | -992 KB |
-| Spread by year, floor 0.90 | 0.69 | 0.72 | 0.55 | 0.68 | 0.67 | 0.21 | 0.13 | 174.491 / 319.388 | 0 KB |
-| Spread by year, no floor, keywords only (no embedding assets) | 0.61 | 0.76 | 0.49 | 0.83 | 1.00 | 0.32 | 0.20 | 3.306 / 4.665 | 32 KB |
-| Spread by year, floor 0.85, question as asked | 0.69 | 0.80 | 0.55 | 0.78 | 1.00 | 0.26 | 0.13 | 224.925 / 299.552 | -336 KB |
-| Associative, 1 hop, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 270.392 / 448.702 | -16 KB |
-| Associative, 2 hops, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 365.423 / 584.689 | -400 KB |
-| Associative, 1 hop, unanchored | 0.65 | 0.77 | 0.58 | 0.68 | 1.00 | 0.16 | 0.13 | 257.709 / 446.209 | -48 KB |
-| Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.63 | 0.76 | 0.56 | 0.68 | 1.00 | 0.21 | 0.13 | 226.123 / 271.029 (precomputing every passage's token vectors took 2539.343 ms, not counted) | 32 KB |
+| #58 search called directly (check) | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | | | |
+| Hybrid (#58), question as asked | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | 0.13 | 287.332 / 332.712 | 336 KB |
+| Hybrid (#58), topic only | 0.71 | 0.82 | 0.63 | 0.83 | 1.00 | 0.32 | 0.13 | 193.320 / 324.757 | 16 KB |
+| Spread by year, no floor | 0.64 | 0.76 | 0.60 | 0.83 | 1.00 | 0.26 | 0.13 | 181.282 / 370.219 | 640 KB |
+| Spread by year, floor 0.80 | 0.66 | 0.74 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 190.234 / 365.783 | 80 KB |
+| Spread by year, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 187.500 / 361.688 | -880 KB |
+| Spread by year, floor 0.90 | 0.69 | 0.72 | 0.55 | 0.68 | 0.67 | 0.21 | 0.13 | 181.109 / 364.755 | 0 KB |
+| Spread by year, no floor, keywords only (no embedding assets) | 0.61 | 0.76 | 0.49 | 0.83 | 1.00 | 0.32 | 0.20 | 3.883 / 4.885 | 32 KB |
+| Spread by year, floor 0.85, question as asked | 0.69 | 0.80 | 0.55 | 0.78 | 1.00 | 0.26 | 0.13 | 244.658 / 339.324 | -1296 KB |
+| Associative, 1 hop, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 294.983 / 476.590 | 1088 KB |
+| Associative, 2 hops, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 388.613 / 674.303 | -2320 KB |
+| Associative, 1 hop, unanchored | 0.65 | 0.77 | 0.58 | 0.68 | 1.00 | 0.16 | 0.13 | 293.829 / 491.006 | -256 KB |
+| Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.63 | 0.76 | 0.56 | 0.68 | 1.00 | 0.21 | 0.13 | 240.363 / 276.581 (precomputing every passage's token vectors took 2904.955 ms, not counted) | 224 KB |
 
 ## Thread measures
 
-Trace: 5 questions. Passage time cov.: share of periods whose shown quote overlaps the key's passage. Stop precision: share of stops that are key evidence entries (required or optional). Contradiction: every side in the thread (entry / shown quote). Retrospective: of the 6 key evidence passages with an event date (m067 and m100 each used by two questions; m098 says "on Friday", a relative date), how many are in the thread and carry that event date.
+Trace: 5 questions. Passage time cov.: share of periods whose shown quote overlaps the key's passage. Stop precision: share of stops that are key evidence entries (required or optional). Contradiction: every side in the thread (entry / shown quote). Retrospective: of the 6 key evidence passages with an event date (m067 and m100 each used by two questions; m098 says on Friday, a relative date), how many are in the thread and carry that event date.
 
 | Strategy | Time cov. | Passage time cov. | Stop precision (Trace) | Decoys in Trace threads | Contradictions entry / quote | Retrospective in thread / dated | Stops (mean) | Missing-answer threads with stops |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hybrid (#58), question as asked | 0.78 | 0.61 | 0.35 | 3 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 8.8 | 6 of 7 |
-| Hybrid (#58), topic only | 0.83 | 0.70 | 0.45 | 5 | 3 of 3 / 3 of 3 | 4 / 4 of 6 | 8.6 | 6 of 7 |
+| Hybrid (#58), question as asked | 0.78 | 0.61 | 0.35 | 3 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 9.0 | 6 of 7 |
+| Hybrid (#58), topic only | 0.83 | 0.70 | 0.45 | 5 | 3 of 3 / 3 of 3 | 4 / 4 of 6 | 8.8 | 6 of 7 |
 | Spread by year, no floor | 0.83 | 0.70 | 0.45 | 5 | 3 of 3 / 3 of 3 | 4 / 4 of 6 | 8.2 | 6 of 7 |
 | Spread by year, floor 0.80 | 0.68 | 0.55 | 0.46 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 7.6 | 6 of 7 |
 | Spread by year, floor 0.85 | 0.68 | 0.55 | 0.46 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 6.7 | 6 of 7 |
@@ -73,8 +73,8 @@ Seed: the key's anchor passage for Connect questions, otherwise the earliest req
 
 | Strategy | Trace (5) | Compare (5) | Connect (4) |
 | --- | --- | --- | --- |
-| Hybrid (#58), question as asked | 0.67 / 0.53 | 0.20 / 0.20 | 0.46 / 0.33 |
-| Hybrid (#58), topic only | 0.67 / 0.53 | 0.20 / 0.20 | 0.46 / 0.33 |
+| Hybrid (#58), question as asked | 0.72 / 0.58 | 0.20 / 0.20 | 0.46 / 0.33 |
+| Hybrid (#58), topic only | 0.72 / 0.58 | 0.20 / 0.20 | 0.46 / 0.33 |
 | Spread by year, no floor | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
 | Spread by year, floor 0.80 | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
 | Spread by year, floor 0.85 | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
@@ -741,7 +741,7 @@ Read 3 event dates in 116 entries. Key notes: 6; matched 3. Missed: m030 (2023-0
   
   Why: matches the question (inferred); similar meaning to m043@0+202 (2023-08-27), 0.71 (inferred)
 
-Thread builder set-up (word frequencies for 3650 entries): 468.181 ms.
+Thread builder set-up (word frequencies for 3650 entries): 471.938 ms.
 
 ## Five-year synthetic journal
 
@@ -749,8 +749,8 @@ Thread builder set-up (word frequencies for 3650 entries): 468.181 ms.
 
 | Strategy | Median / p95 ms | Memory change |
 | --- | --- | --- |
-| Hybrid (#58), topic only | 277.919 / 300.659 | -592 KB |
-| Spread by year, no floor | 316.281 / 400.789 | -208 KB |
-| Spread by year, floor 0.85 | 318.594 / 397.986 | 16 KB |
-| Associative, 1 hop, anchored, floor 0.85 | 437.908 / 605.964 | 16 KB |
-| Associative, 2 hops, anchored, floor 0.85 | 513.857 / 711.750 | 0 KB |
+| Hybrid (#58), topic only | 292.317 / 352.487 | 48 KB |
+| Spread by year, no floor | 355.743 / 440.515 | -208 KB |
+| Spread by year, floor 0.85 | 345.549 / 440.319 | 0 KB |
+| Associative, 1 hop, anchored, floor 0.85 | 457.832 / 659.006 | 0 KB |
+| Associative, 2 hops, anchored, floor 0.85 | 502.487 / 721.655 | 16 KB |

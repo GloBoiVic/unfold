@@ -65,7 +65,7 @@ struct ThreadEvaluation {
         | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
         """
-        var threads = "\n## Thread measures\n\nTrace: 5 questions. Passage time cov.: share of periods whose shown quote overlaps the key's passage. Stop precision: share of stops that are key evidence entries (required or optional). Contradiction: every side in the thread (entry / shown quote). Retrospective: of the 6 key evidence passages with an event date (m067 and m100 each used by two questions; m098 says "on Friday", a relative date), how many are in the thread and carry that event date.\n\n| Strategy | Time cov. | Passage time cov. | Stop precision (Trace) | Decoys in Trace threads | Contradictions entry / quote | Retrospective in thread / dated | Stops (mean) | Missing-answer threads with stops |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        var threads = "\n## Thread measures\n\nTrace: 5 questions. Passage time cov.: share of periods whose shown quote overlaps the key's passage. Stop precision: share of stops that are key evidence entries (required or optional). Contradiction: every side in the thread (entry / shown quote). Retrospective: of the 6 key evidence passages with an event date (m067 and m100 each used by two questions; m098 says on Friday, a relative date), how many are in the thread and carry that event date.\n\n| Strategy | Time cov. | Passage time cov. | Stop precision (Trace) | Decoys in Trace threads | Contradictions entry / quote | Retrospective in thread / dated | Stops (mean) | Missing-answer threads with stops |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
         var seeded = "\n## Threads started from a passage\n\nSeed: the key's anchor passage for Connect questions, otherwise the earliest required passage. Coverage of the question's other required groups (entry / shown quote).\n\n| Strategy | Trace (5) | Compare (5) | Connect (4) |\n| --- | --- | --- | --- |\n"
         var ambiguityTable = "\n## Ambiguous names\n\nStops whose entry mentions the name: right referent / wrong referent (labels from reading the journal).\n\n| Strategy | " + Self.ambiguity.map(\.question).joined(separator: " | ") + " |\n| --- |" + String(repeating: " --- |", count: Self.ambiguity.count) + "\n"
         var linkQuality = "\n## Link quality\n\nStops that are in a thread only because of a link (not matched by the question), over the 14 Trace, Compare and Connect questions: how many are key evidence for that question.\n\n| Strategy | Link kind | Stops added | Key evidence | Share |\n| --- | --- | --- | --- | --- |\n"
@@ -75,14 +75,14 @@ struct ThreadEvaluation {
         // Sanity check: #58's search called directly, scored the same way.
         var direct: RetrievalScores.Run = [:]
         for question in key.questions {
-            direct[question.id] = try index.search(question.question, options: SearchOptions(rerank: true, dates: true, rerankDepth: 30), reranker: embedder, limit: 10, calendar: Self.utc).map(\.entry)
+            direct[question.id] = try index.search(question.question, options: SearchOptions(rerank: true, dates: true, rerankDepth: 30), reranker: embedder, limit: 10, now: DateScopeTests.now, calendar: Self.utc).map(\.entry)
         }
         let d = RetrievalScores(key: key, run: direct)
         targets += "| #58 search called directly (check) | \(f(d.recallAt5)) | \(f(d.recallAt10)) | \(f(d.precisionAtR)) | \(f(d.timeCoverage)) | \(f(d.contradictionCoverage)) | \(f(d.decoyRate)) | | | |\n"
 
         for variant in Self.variants {
             let keywordsOnly = variant.name.contains("keywords only")
-            let builder = ThreadBuilder(index: index, entries: entries, reranker: keywordsOnly ? nil : embedder, calendar: Self.utc)
+            let builder = ThreadBuilder(index: index, entries: entries, reranker: keywordsOnly ? nil : embedder, calendar: Self.utc, now: DateScopeTests.now)
             builder.keepsTokens = variant.graph
             var graphNote = ""
             if variant.graph {
@@ -153,8 +153,8 @@ struct ThreadEvaluation {
             for mode in [BenchmarkKey.Mode.trace, .compare, .connect] {
                 var entryShares: [Double] = [], quoteShares: [Double] = []
                 for q in key.questions where q.mode == mode && q.expect != .abstain {
-                    guard let (seedID, group) = Self.seedPassage(for: q, entries: byID) else { continue }
-                    let thread = try builder.thread(.passage(seedID), options: variant.options)
+                    guard let (seed, group) = Self.seedPassage(for: q, entries: byID) else { continue }
+                    let thread = try builder.thread(.passage(seed), options: variant.options)
                     entryShares.append(Self.groupCoverage(q, thread, quotes: false, excluding: group))
                     quoteShares.append(Self.groupCoverage(q, thread, quotes: true, excluding: group))
                 }
@@ -181,8 +181,8 @@ struct ThreadEvaluation {
                 let juniper = try builder.thread(.question(Self.ambiguity[0].question), options: variant.options)
                 examples += Self.render(juniper, title: "Ambiguity: \(Self.ambiguity[0].question)", key: nil)
                 let con = key.questions.first { $0.id == "con-01" }!
-                if let (seedID, _) = Self.seedPassage(for: con, entries: byID) {
-                    examples += Self.render(try builder.thread(.passage(seedID), options: variant.options), title: "Started from a passage (con-01 anchor, \(seedID))", key: con)
+                if let (seed, _) = Self.seedPassage(for: con, entries: byID) {
+                    examples += Self.render(try builder.thread(.passage(seed), options: variant.options), title: "Started from a passage (con-01 anchor, \(IndexedPassage.id(entry: seed.entry, range: seed.range)))", key: con)
                 }
             }
         }
@@ -210,7 +210,7 @@ struct ThreadEvaluation {
         let ms = BenchmarkRunTests.ms
         var report = "\n## Five-year synthetic journal\n\n\(entries.count) entries, \(try index.count("passages")) passages. Sentences remixed from the benchmark, so only speed and memory are meaningful. 43 threads per strategy.\n\n| Strategy | Median / p95 ms | Memory change |\n| --- | --- | --- |\n"
         var start = clock.now
-        let builder = ThreadBuilder(index: index, entries: entries, reranker: embedder, calendar: Self.utc)
+        let builder = ThreadBuilder(index: index, entries: entries, reranker: embedder, calendar: Self.utc, now: DateScopeTests.now)
         report = "\nThread builder set-up (word frequencies for \(entries.count) entries): \(ms(clock.now - start)) ms.\n" + report
         for variant in Self.variants where !variant.graph && !variant.name.contains("keywords only") && [ThreadOptions.Strategy.hybrid, .spread, .associative(hops: 1, anchored: true), .associative(hops: 2, anchored: true)].contains(variant.options.strategy) && variant.options.topicOnly && (variant.options.strategy != .spread || variant.options.floor == nil || variant.options.floor == 0.85) {
             _ = try builder.thread(.question(key.questions[0].question), options: variant.options)
@@ -261,7 +261,7 @@ struct ThreadEvaluation {
             let crowded = entries + copies
             let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
             try index.sync(crowded)
-            let builder = ThreadBuilder(index: index, entries: crowded, reranker: embedder, calendar: utc)
+            let builder = ThreadBuilder(index: index, entries: crowded, reranker: embedder, calendar: utc, now: DateScopeTests.now)
             for (i, strategy) in strategies.enumerated() {
                 let thread = try builder.thread(.question(q.question), options: strategy.1)
                 let mapped = BenchmarkRunTests.unique(thread.ranked.map { String($0.split(separator: "-").first!) })
@@ -297,13 +297,13 @@ struct ThreadEvaluation {
     }
 
     /// The index passage holding the key's anchor passage (Connect) or earliest required passage.
-    static func seedPassage(for q: BenchmarkKey.Question, entries: [String: IndexableEntry]) -> (String, String)? {
+    static func seedPassage(for q: BenchmarkKey.Question, entries: [String: IndexableEntry]) -> (Citation, String)? {
         let anchor = q.evidence.first { $0.group == "anchor" }
             ?? q.evidence.filter(\.isRequired).min { entries[$0.entry]!.recordedAt < entries[$1.entry]!.recordedAt }
         guard let anchor, let entry = entries[anchor.entry] else { return nil }
         let passage = PassageChunker.passages(entry: entry.id, transcript: entry.transcript, timings: entry.timings, maxWords: 40)
             .first { $0.range.location <= anchor.location && anchor.location < $0.range.end }
-        return passage.map { ($0.id, anchor.group) }
+        return passage.flatMap { Citation(passage: $0, in: entry) }.map { ($0, anchor.group) }
     }
 
     /// A key event date as the period it names: a year, a month or a day.
@@ -353,7 +353,7 @@ struct ThreadEvaluation {
         var text = "\n### \(title)\n\n"
         if !thread.notes.isEmpty { text += "Notes: \(thread.notes.map { "\($0)" }.joined(separator: "; "))\n\n" }
         for stop in thread.stops {
-            let audio = stop.passage.audioStart.map { String(format: "%.1f–%.1f s", $0, stop.passage.audioEnd ?? $0) } ?? "no timings"
+            let audio = stop.audioStart.map { String(format: "%.1f–%.1f s", $0, stop.audioEnd ?? $0) } ?? "no timings"
             let event = stop.eventDates.isEmpty ? "" : " · about \(stop.eventDates.map(period).joined(separator: ", "))"
             var mark = ""
             if let key {
