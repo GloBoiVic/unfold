@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppLock.self) private var lock
+    @Environment(ExploreSearch.self) private var search
     @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
 
     @State private var speechStatus = "Checking…"
@@ -52,10 +53,12 @@ struct SettingsView: View {
                         .listRowBackground(Theme.surface)
                     row("On-device language model", modelAvailabilityText, ok: modelAvailable)
                         .listRowBackground(Theme.surface)
+                    row("Search by meaning", meaningText, ok: [.notChecked, .downloading].contains(search.meaning) ? nil : search.meaning == .ready)
+                        .listRowBackground(Theme.surface)
                 } header: {
                     Text("On-device check")
                 } footer: {
-                    Text("Both run on this iPhone. Nothing is sent anywhere. The language model is only used for summaries you ask for.")
+                    Text("All run on this iPhone. Nothing is sent anywhere. The language model is only used for summaries you ask for. Searching by meaning uses Apple's language files, which iOS downloads when you open Explore once you have a transcribed entry (Unfold asks again on later visits until they're there), as it does the speech model; until then, search matches your words.")
                 }
 
                 Section("Storage") {
@@ -117,6 +120,17 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }
+        }
+    }
+
+    private var meaningText: String {
+        switch search.meaning {
+        case .notChecked: "Checked when you open Explore."
+        case .downloading: "iOS is downloading Apple's language files. Search matches your words meanwhile."
+        case .ready: "Ready"
+        case .wordsOnly(.assetsUnavailable): "Language files not downloaded yet. Search matches your words."
+        case .wordsOnly(.language): "Not available in this language. Search matches your words."
+        case .wordsOnly(.failed): "Couldn't start. Search matches your words."
         }
     }
 
