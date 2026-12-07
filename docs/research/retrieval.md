@@ -10,8 +10,8 @@ Research for issue #50, part of #47. It asks which search, built only from Apple
 4. **It's small and fast on the Mac.** For a fictional five-year journal (3,650 entries, 940,000 words): a 12 MB index built in under 6 seconds, a search in about a third of a second, and under a fifth of a second to add, update or delete an entry. The embedding doesn't need Apple Intelligence, so search works with it off. Without the embedding's assets (for example a first use in Airplane Mode before iOS has downloaded them), search falls back to keywords and dates in 3 ms, with Recall@5 dropping from 0.75 to 0.63. The iPhone is unmeasured.
 5. **Search can't prove a memory is missing.** The re-ranking scores of missing-answer questions overlap with those of answerable ones, so no cut-off separates them, and no search can show that something was never said. Unfold should only ever say what it didn't find in what it searched ("Not found in the 6 passages searched, all time"), never "not in your journal". The research docs and mockups now say it that way.
 6. **Some things it won't find.** It finds entries linked only by meaning (Connect questions) about one time in five; Connect is deferred (#59). If a question shares no words with the entry, the keyword step never passes that entry to the re-ranker. Real transcripts with recognition errors will make this worse than on this clean benchmark.
-7. **Privacy holds.** The index stays inside Unfold, behind Face ID: no Spotlight, no system search, no network. Deleting or re-transcribing an entry scrubs the old words from the index file, even when the app is killed partway through, which the tests check byte for byte. A deleted entry never comes back. Nothing built on a passage can show words that are no longer in the transcript. You chose to keep the index in Caches, outside iPhone backups (#59).
-8. **Dates help, and are shown, never used to hide.** On 53 labeled questions the date reader got the intended period exactly 41 times and was wrong once. Dates only reorder results, and the period is returned so the screen can show it. The policy is chosen so that a date about an event recorded later can lower the right entry but never push it off the results.
+7. **Privacy holds.** Results appear only in Unfold's own screens, behind its lock when the lock is on: no Spotlight, no system search, no network. The file itself would have the journal's Data Protection class (to be confirmed on the iPhone). Deleting or re-transcribing an entry scrubs the old words from the index file, even when the app is killed partway through, which the tests check byte for byte on the Mac. An entry the person deletes never comes back. Nothing built on a passage can show words that are no longer in the transcript. You chose to keep the index in Caches, outside iPhone backups (#59).
+8. **Dates help, and are shown, never used to hide.** On 53 questions written alongside the date reader (a regression check, not an independent accuracy measure), it got the intended period exactly 41 times and was wrong once. Dates only reorder results, and the period is returned so the screen can show it. A date about an event recorded later can lower the right entry, but never removes it from the ranked list. It can fall below the first screen: when ten or more entries from the named period match, they fill a page of ten (tested). On the benchmark's 15 dated questions, that happened to none.
 9. **One target probably measures the wrong thing.** Four of the six decoy failures come from missing-answer questions. There, any related entry on the first screen counts as a failure because nothing outranks it, so any search that shows results fails them. On answerable questions the decoy rate is 0.13, within the target. The targets are unchanged; proposals are in `evaluation.md` under Proposed Metric Revisions (Not Adopted).
 
 ### Scores Against the Targets
@@ -29,7 +29,7 @@ Benchmark journal version 1, answer key version 1, 40-word passages, release bui
 
 Recall@5 by mode for the recommendation: Ask 0.86, Trace 0.73, Compare 0.70, Connect 0.21. A larger re-ranking pool (50 passages) gains one question of Recall@5 and loses one of Precision@R, at almost twice the slowest search time. Start with 30 and choose after the iPhone timing.
 
-These scores are lower than in the first version of this report (Recall@5 0.78, Recall@10 0.87, Precision@R 0.59). That version put every entry from a named period ahead of all other matches, which can push the right entry off the results entirely when the period is an event's date rather than a recording date (see Dates in Questions). The recommendation now only moves matches up.
+These scores are lower than in the first version of this report (Recall@5 0.78, Recall@10 0.87, Precision@R 0.59). That version put every entry from a named period ahead of all other matches, which can push the right entry out of the top 10 when the period is an event's date rather than a recording date (see Dates in Questions). The recommendation now only moves matches up.
 
 ## The Options Compared
 
@@ -101,7 +101,7 @@ The index is derived data. It never writes to the journal, and the journal never
 
 **Recording can't be affected.** The test `indexFailureNeverTouchesRecording` records and transcribes an entry, then makes the index fail every way the prototype can (an unopenable file, an embedder that always throws). It then records and transcribes a second entry and checks that both audio files and the first entry's transcript, timings and status are unchanged. Reading the journal for the index leaves the database with no unsaved changes. In the app, sync would run after transcription finishes, never inside the recording or transcription path, and its errors would only mean slightly stale search results.
 
-**Deleting really deletes.** SQLite's full-text index deletes lazily: without extra work, a deleted entry's indexed words stayed in the file (the test fails without the fix). The prototype turns on `secure_delete`, which overwrites deleted data with zeros, and merges the full-text index after every delete. That takes 0.03 s even at five years. Re-transcription scrubs the replaced wording the same way (also tested). The file doesn't shrink after deletes (freed space is zeroed and reused).
+**Deleting really deletes.** SQLite's full-text index deletes lazily: without extra work, a deleted entry's indexed words stayed in the file (the test fails without the fix). The prototype turns on `secure_delete`, which overwrites deleted data with zeros, and merges the full-text index after every delete. That takes 0.03 s even at five years. Re-transcription scrubs the replaced wording the same way (also tested). The file doesn't shrink after deletes (freed space is zeroed and reused). As a second layer, FTS5's own `secure-delete` option (SQLite 3.44 and later) removes a deleted entry's words from the full-text index as the rows are deleted, before the merge. The tests run with it on and off, so each layer is checked on its own. These byte checks ran on the Mac's SQLite 3.54; the iPhone session (#61) repeats them on iOS's SQLite.
 
 ### Interrupted Deletion and Re-transcription
 
@@ -113,24 +113,29 @@ A deletion has three steps: delete the rows (one transaction), merge the full-te
 | Rows deleted, merge not run | Stored text already zeroed; the indexed word stems still in the file; a "scrub pending" flag saved in the same transaction as the delete | Opening the index sees the flag and merges before anything else, even without a sync | Yes |
 | During the merge | The merge is its own transaction, so a kill rolls back to the row above | As above | Covered by the row above |
 | Entry deleted in the journal while no sync ran | The index still has it | Search can still return it, but `PassageResolver` reports it missing, so nothing is shown. The next sync deletes and scrubs | Yes |
-| A stale copy of the journal, still holding a deleted entry, is synced later | – | The index keeps the IDs of deleted entries (IDs only, no text) and never adds them again | Yes |
+| A stale copy of the journal, still holding an entry the person deleted, is synced later | – | `delete(entry:)`, which the app calls when the person deletes an entry, records the entry's ID (no text), and sync never adds it again | Yes |
+| An entry is missing from one sync, for example a fetch that briefly came back short | – | Its rows are removed and scrubbed, but its ID isn't recorded as deleted, so the next sync that has it indexes it again. The journal is the record; only the person's delete is permanent | Yes |
 
-One caveat stays: in normal operation SQLite writes original pages to its rollback journal file and deletes the file at commit, without overwriting it first. On the iPhone every file has its own encryption key, which is discarded when the file is deleted, so the data can't be read back. On a Mac the blocks remain until reused, on an encrypted disk. A production version could keep the journal in memory instead (`journal_mode=MEMORY`) and rebuild the index if a crash ever corrupts it, since it's derived data. Not prototyped.
+If the rolled-back delete was the person's own, its record is rolled back too. A production version should therefore delete the entry from the journal before calling `delete(entry:)`, so the next sync, which no longer sees it, removes it.
+
+One caveat stays: in normal operation SQLite writes original pages to its rollback journal file and deletes the file at commit, without overwriting it first. Apple documents that iOS Data Protection gives each file its own key and discards it when the file is deleted, which would make that data unreadable. This research didn't test it. On a Mac the blocks remain until reused, on an encrypted disk. A production version could keep the rollback journal in memory instead (`journal_mode=MEMORY`) and rebuild the index if a crash ever corrupts it, since it's derived data. The choice of `journal_mode` belongs in the production security review. Not prototyped.
 
 ### Stale Passage References
 
 #51 and #52 will keep references to passages (quotes, citations, threads). After a re-transcription a stored range can point at different words, and after a deletion at nothing. The prototype makes that impossible to show by construction:
 
-- Search results and citations carry an entry, a range and two fingerprints (of the transcript and of its word timings), never text of their own.
-- `PassageResolver` is the only way to get words to show. It checks the reference against the entry as it is now and returns the words and audio times only if both fingerprints still match. Otherwise it returns **stale** (re-transcribed, retimed, or a quote that isn't at its range) or **missing** (deleted, or an ID that doesn't point at real text).
+- Search results and citations carry an entry, a range and fingerprints (SHA-256) of the transcript and of its word timings, never text of their own. A citation also keeps a fingerprint of the quoted words, not the words.
+- `PassageResolver` is the only way to get words to show. It checks the reference against the entry as it is now and returns the words, the context around them and the audio times only if every fingerprint still matches. Otherwise it returns **stale** (re-transcribed, retimed, or a quote whose words aren't the ones it was made from) or **missing** (deleted, or an ID that doesn't point at real text).
 
-Tested: a current passage resolves to its words and audio times. After re-transcription it's stale, even where the words at its range happen to be unchanged. With the same words but new timings it's stale (the play position would be wrong). A deleted entry, a forged ID or a mismatched quote gives nothing. Search results found before a re-transcription is indexed resolve as stale, and as current after the sync.
+A fingerprint isn't encryption: someone holding a citation could test guesses of a short quote against it. Stored citations therefore need the journal's protection too.
+
+Tested: a current passage resolves to its words, context and audio times. After re-transcription it's stale, even where the words at its range happen to be unchanged. With the same words but new timings it's stale (the play position would be wrong). A deleted entry, a forged ID or a mismatched quote gives nothing. A citation holds none of its quote's words. Search results found before a re-transcription is indexed resolve as stale, and as current after the sync.
 
 ## Dates in Questions
 
 `DateScope` reads periods from a question without any model: years, seasons, months, parts of a year ("early 2024"), ranges ("between March and June 2023", "from 2022 to 2024"), open ranges ("since March 2025", "before 2023"), and periods relative to today ("last summer", "two years ago", "this year", "last week"). A month without a year counts only after "in" or "during" ("in May"), so "May I see…" isn't a date; the most recent May is assumed and the period is labeled as inferred.
 
-**Accuracy on a labeled set.** `DateScopeTests` holds 53 questions, each with the period a person most plausibly means and a fixed "today" (6 December 2026). The groups are absolute, ranges, year boundaries, relative, ambiguous, and not-a-date or unsupported. The test records what the parser does today, misses included, so any change in behavior shows up.
+**Accuracy on a labeled set.** `DateScopeTests` holds 53 questions, each with the period a person most plausibly means and a fixed "today" (6 December 2026). The groups are absolute, ranges, year boundaries, relative, ambiguous, and not-a-date or unsupported. The test records what the parser does today, misses included, so any change in behavior shows up. The questions were written alongside the parser, so the figures below are a regression snapshot, not an independent measure of accuracy: questions written by someone else would likely score lower.
 
 | Outcome | Questions |
 | --- | --- |
@@ -144,11 +149,11 @@ Precision of the parsed period: 0.93 exact, 0.98 containing the intended period.
 
 **Unsupported, by design:** spelled-out years ("twenty twenty-three"), decades ("the 2020s"), vague spans ("recently", "a couple of years ago"), seasons with no year and no "this" or "last" ("in the summer", which is often generic), periods defined by events ("the year Nan died"), and four-letter month abbreviations ("Sept"). A specific day is widened to its month.
 
-**Boost, never hide.** Dates only reorder. Entries from the named period that match the question come first and are marked (`EntryHit.inNamedPeriod`). Then come the other matches, then entries from the period that don't match. `namedPeriods(in:)` returns the period with the words it was read from, so the screen can say "Showing spring 2023 first" and let the person change it. A period with no recordings ("summer 2019" in a journal that starts in 2022) is reported as not applied and changes nothing, because it's about an event. The tests check that every entry found without dates is still there with them.
+**Boost, never hide.** Dates only reorder. Entries from the named period that match the question come first and are marked (`EntryHit.inNamedPeriod`). Then come the other matches, then entries from the period that don't match. `namedPeriods(in:)` returns the period with the words it was read from, so the screen can say "Showing spring 2023 first" and let the person change it. A period with no recordings ("summer 2019" in a journal that starts in 2022) is reported as not applied and changes nothing, because it's about an event. The tests check that every entry found without dates is still there with them. What can happen is that the matches from the period fill the first page: with ten or more of them, a match from outside the period moves to the second page of results. It stays in the ranked list (tested at the default page of 10).
 
 **When the period is an event date, not a recording date.** 15 dated questions on the benchmark journal include 4 about events recorded at a different time. For each, the harness compares the answering entry's rank with dates off and under three policies (full table in the output file):
 
-| Policy | Better | Worse | Pushed out of the top 10 | Benchmark Recall@5 / @10 |
+| Policy | Better | Worse | Pushed below the top 10 | Benchmark Recall@5 / @10 |
 | --- | --- | --- | --- | --- |
 | Dates off | – | – | – | 0.72 / 0.81 |
 | Period first: every entry from the period, then other matches | 7 | 2 | 1 | 0.78 / 0.87 |
@@ -176,13 +181,13 @@ Search time is almost all embedding: about 10 ms per passage, so re-ranking 30 p
 
 ## Privacy, Offline and Backups
 
-**Exposure outside Face ID.** The index is a file inside Unfold's container. Nothing goes to Core Spotlight, system search, Siri suggestions, Shortcuts, widgets or notifications, and search results would only appear in Unfold's own screens, behind its lock. When the Face ID lock is on, Unfold's lock cover already hides the app switcher snapshot. #48 found Core Spotlight would show journal text in system search without Face ID, so it was not used or tested.
+**Exposure outside Unfold.** The index is a file inside Unfold's container. Nothing goes to Core Spotlight, system search, Siri suggestions, Shortcuts, widgets or notifications, and search results would only appear in Unfold's own screens, behind its lock when the lock is on. The lock is optional and covers the screens, not the file. When the Face ID lock is on, Unfold's lock cover already hides the app switcher snapshot. #48 found Core Spotlight would show journal text in system search without Face ID, so it was not used or tested.
 
 **Offline.** Everything runs on the device: SQLite and Natural Language are part of iOS, and the prototype has no network code (`scripts/check-privacy.sh` passes unchanged). One caveat: `NLContextualEmbedding` needs model assets that iOS downloads. They were already on this Mac. If they're missing (a new iPhone, first use in Airplane Mode), the prototype's embedder reports itself unavailable and search falls back to keywords and dates. Unfold already asks iOS to download Apple's speech model in the same way (`AssetInventory`). You allowed Apple-managed downloads of these assets, disclosed to the person, with keyword and date search as the fallback (#59). The prototype doesn't request them.
 
 **What the index contains.** The keyword index holds each passage's text and its stemmed words, so it's as sensitive as the transcripts themselves. A text-free variant is possible (FTS5 can index without storing text, with the passages read from the journal instead), but its indexed words still reveal most of what was said. Treat the index exactly like the journal.
 
-**File protection.** On the iPhone, the file would get the same protection as the journal (readable after the first unlock), so the index can be updated after a transcription finishes while the phone is locked. Stricter protection (`complete`) would allow updates only while the phone is unlocked.
+**File protection.** On the iPhone, the file would get the same protection as the journal (readable after the first unlock; to be confirmed on the device in #61), so the index can be updated after a transcription finishes while the phone is locked. Stricter protection (`complete`) would allow updates only while the phone is unlocked.
 
 **Backups (reported, not changed).** Where the file lives decides whether backups include it:
 
@@ -215,14 +220,15 @@ The targets are unchanged. Proposals, with scores under the current and proposed
 
 ## Still Needs the iPhone
 
-One combined session with #48's open items, on the owner's iPhone 15 Pro Max (iOS 27.3), with fictional data only and nothing installed until the owner asks. The procedure is in [iphone-validation.md](iphone-validation.md):
+One combined session with #48's open items, on the owner's iPhone, with fictional data only and nothing installed until the owner asks. The procedure is in [iphone-validation.md](iphone-validation.md):
 
 1. **Embedding speed:** time per passage for `NLContextualEmbedding`, and the resulting search time with re-ranking of 30 and 50 passages (Mac: about 10 ms per passage, a third of a second per search).
 2. **Index build for a five-year fictional journal:** time, peak memory, and battery and heat during the build (Mac: 5.6 s).
 3. **Memory while searching:** with the embedding model loaded (Mac: +3 to 13 MB).
 4. **Airplane Mode first use:** whether the embedding assets are already on the iPhone, and whether search falls back cleanly when they're missing.
 5. **The index file's protection class and backup exclusion** in Caches, checked on the device.
-6. **Real speech:** with the owner's agreement and on fictional recordings only, how recognition errors affect the keyword step.
+6. **The scrub on iOS's SQLite:** the byte-for-byte deletion and interruption tests, run on the iPhone.
+7. **Real speech:** with the owner's agreement and on fictional recordings only, how recognition errors affect the keyword step.
 
 ## How It Was Measured
 
@@ -251,5 +257,5 @@ UNFOLD_RETRIEVAL_EVAL=1 UNFOLD_RETRIEVAL_SCALE=1 UNFOLD_RETRIEVAL_REPORT=/tmp/re
 
 - **#51 Thought Threads:** use this search to find candidate entries, then spread them across time by date in Unfold's code. Search alone covered 0.78 of Trace periods, and only 0.63 on the Trace questions that don't repeat their key word.
 - **#52 Evidence-backed answers:** send the top two or three passages per entry (not one) from the top five entries. That's about 15 passages of 40 words, roughly 800 tokens, well inside the 4,096-token budget #48 set. Saying "not found in what was searched" must come from the answer layer; search can't provide it, and nothing can say "not in your journal".
-- **Both:** keep references as `IndexedPassage` or `Citation` (ranges and fingerprints, no text) and get words only through `PassageResolver`, so a re-transcribed or deleted entry can never be quoted.
-- **A production version** needs, beyond this prototype: a place to call `sync` after transcription and `delete(entry:)` when the person deletes an entry, the Caches location (#59) with its backup exclusion checked on the iPhone, handling of other languages (the contextual model covers about 20 Latin-script languages, so check each language and fall back to keywords), and the privacy and security review this change requires.
+- **Both:** keep references as `IndexedPassage` or `Citation` (ranges and fingerprints, no text) and get words and context only through `PassageResolver`, so a re-transcribed or deleted entry can never be quoted.
+- **A production version** needs, beyond this prototype: a place to call `sync` after transcription and `delete(entry:)` when the person deletes an entry, the Caches location (#59) with its backup exclusion checked on the iPhone, handling of other languages (the contextual model covers about 20 Latin-script languages, so check each language and fall back to keywords), and the privacy and security review this change requires. That review should settle the rollback journal mode (`journal_mode`) and whether stored fingerprints need a per-device key.

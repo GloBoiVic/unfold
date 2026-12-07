@@ -21,6 +21,7 @@ The opt-in research tests in `UnfoldKit`, run by Xcode's test runner on the iPho
 | `RetrievalEvaluation` benchmark, date policies, extra measures | `UNFOLD_RETRIEVAL_EVAL=1` | #50: relevance and search speed on the benchmark journal |
 | `RetrievalEvaluation.firstUse` | `UNFOLD_RETRIEVAL_EVAL=1` | #50: embedding assets present, keyword fallback, index file in Caches |
 | `RetrievalEvaluation.scale` | `UNFOLD_RETRIEVAL_SCALE=1` as well | #50: build, search, update and delete on a five-year fictional journal |
+| `RetrievalSafetyTests`, `RetrievalIndexTests` | none (they run with every `./scripts/test.sh`) | #50: the byte-for-byte deletion, interruption and stale-reference checks, on iOS's SQLite |
 
 Each report starts and ends with the device's conditions: model, iOS version, thermal state, Low Power Mode and battery level. The reports are attached to the test results, which is how they come back from the phone.
 
@@ -28,7 +29,7 @@ Each report starts and ends with the device's conditions: model, iOS version, th
 
 **#48 (from [apple-on-device.md](apple-on-device.md#still-needs-the-iphone))**
 
-1. *Model variant and context size:* the probe's model section reports the variant, `contextSize` and capabilities on iOS 27.3. An iOS 26 device isn't available, so that comparison stays open.
+1. *Model variant and context size:* the probe's model section reports the variant, `contextSize` and capabilities on the owner's iPhone. An iOS 26 device isn't available, so that comparison stays open.
 2. *Time to first words and total time at 1,000, 2,000 and 3,500 input tokens, cold and prewarmed:* the probe's latency section.
 3. *Embedding speed and memory, and indexing a multi-year journal:* the probe's retrieval section, plus `RetrievalEvaluation.scale`.
 4. *Contextual embedding assets and first use in Airplane Mode:* `firstUse`, run once with the network on and once in Airplane Mode.
@@ -42,7 +43,8 @@ Each report starts and ends with the device's conditions: model, iOS version, th
 3. *Memory while searching with the model loaded:* `scale` reports the model's memory and the peak footprint.
 4. *Airplane Mode first use:* `firstUse` reports whether the assets are on the phone and the keyword fallback's Recall@5 and speed without them.
 5. *Protection class and backup exclusion in Caches:* `firstUse` creates an index in the runner's own Caches folder and reports its file protection and backup flag. The runner's file protection may differ from Unfold's, so this shows what iOS does by default, not what Unfold will set.
-6. *Real speech:* not part of this session. It needs Unfold itself and fictional recordings, and the owner's agreement.
+6. *The scrub on iOS's SQLite:* the Mac's checks ran on SQLite 3.54. `RetrievalSafetyTests` and `RetrievalIndexTests` run unchanged on the phone: they delete and re-transcribe entries, stop at each point a crash could, and check the index files byte for byte for the old words, with FTS5's `secure-delete` on and off. `firstUse` reports iOS's SQLite version and whether `secure-delete` is available.
+7. *Real speech:* not part of this session. It needs Unfold itself and fictional recordings, and the owner's agreement.
 
 ## Before the Session
 
@@ -87,6 +89,8 @@ The owner does the phone steps; an agent in that session can run the commands on
      -destination "platform=iOS,id=$UDID" \
      -only-testing:UnfoldKitTests/OnDeviceCapabilityProbe \
      -only-testing:UnfoldKitTests/RetrievalEvaluation \
+     -only-testing:UnfoldKitTests/RetrievalSafetyTests \
+     -only-testing:UnfoldKitTests/RetrievalIndexTests \
      -resultBundlePath /tmp/unfold-validation-online.xcresult
    ```
 

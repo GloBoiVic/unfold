@@ -254,6 +254,7 @@ struct RetrievalEvaluation {
         defer { try? FileManager.default.removeItem(at: caches) }
         var url = caches.appendingPathComponent("Search.sqlite")
         let index = try RetrievalIndex(url: url, embedder: nil)
+        report += "- SQLite \(String(cString: sqlite3_libversion())); FTS5 secure-delete \(index.ftsSecureDelete ? "on" : "unavailable, so the scrub alone removes deleted words").\n"
         try index.sync(journal.entries.map {
             IndexableEntry(id: $0.id, recordedAt: MemoryBenchmark.recordedDate($0.recordedAt)!, transcript: $0.transcript, timings: [])
         })
