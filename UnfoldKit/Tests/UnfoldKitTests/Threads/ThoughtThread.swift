@@ -7,7 +7,7 @@ import Foundation
 /// person is looking at ("follow this thought").
 enum ThreadSeed: Hashable, Sendable {
     case question(String)
-    /// A passage as #58 cites it: range, words and the fingerprints of what it was cut from.
+    /// A passage as #58 cites it: a range and fingerprints of the quote, transcript and timings. No words.
     case passage(Citation)
 }
 

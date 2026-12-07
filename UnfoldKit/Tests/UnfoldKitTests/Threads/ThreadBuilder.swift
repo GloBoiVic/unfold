@@ -29,8 +29,9 @@ struct ThreadOptions: Sendable {
     var perPeriodDepth = 6
     /// Most stops from one period.
     var perPeriodCap = 3
-    /// A stop's meaning score must reach this share of the best one's (nil: no floor).
-    var floor: Double? = 0.85
+    /// A stop's meaning score must reach this share of the best one's.
+    /// Nil (no floor) is the recommended setting; see thought-threads.md.
+    var floor: Double? = nil
     /// Passages links start from, per hop.
     var seeds = 4
     /// Passages each link type may add per source passage.
@@ -160,16 +161,21 @@ final class ThreadBuilder {
         var ranked = chosen
         for stop in chosen {
             for link in userLinks {
+                // Both ends must still be the words the person linked: the
+                // end in the thread must resolve to this very stop, the other
+                // must resolve at all. A stale end drops the whole link.
                 let ends = [link.from, link.to]
-                guard let near = ends.firstIndex(where: { $0.entry == stop.passage.entry && $0.range == stop.passage.range }) else { continue }
-                let other: IndexedPassage
-                switch quotes.passage(for: ends[1 - near]) {
-                case .failure(let error):
-                    notes.append(.dropped(error.id, error.resolution))
-                    continue
-                case .success(let passage):
-                    other = passage
+                guard ends.contains(where: { $0.entry == stop.passage.entry && $0.range == stop.passage.range }) else { continue }
+                let resolved = ends.map { quotes.passage(for: $0) }
+                var failed = false
+                for case .failure(let error) in resolved {
+                    if !notes.contains(.dropped(error.id, error.resolution)) { notes.append(.dropped(error.id, error.resolution)) }
+                    failed = true
                 }
+                guard !failed, case .success(let first) = resolved[0], case .success(let second) = resolved[1] else { continue }
+                let near = first.id == stop.passage.id ? first : second.id == stop.passage.id ? second : nil
+                guard let near else { continue }
+                let other = near.id == first.id ? second : first
                 let userLink = ThreadLink(kind: .userMade, origin: .userMade(link.createdAt), sources: [source(stop.passage)], score: nil)
                 if let at = ranked.firstIndex(where: { $0.passage.id == other.id }) {
                     ranked[at].links.append(userLink)

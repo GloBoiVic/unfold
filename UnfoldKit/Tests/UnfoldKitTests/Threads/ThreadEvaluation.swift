@@ -21,10 +21,10 @@ struct ThreadEvaluation {
         ("Spread by year, floor 0.90", ThreadOptions(strategy: .spread, floor: 0.90), false),
         ("Spread by year, no floor, keywords only (no embedding assets)", ThreadOptions(strategy: .spread, floor: nil), false),
         ("Spread by year, floor 0.85, question as asked", ThreadOptions(strategy: .spread, floor: 0.85, topicOnly: false), false),
-        ("Associative, 1 hop, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 1, anchored: true)), false),
-        ("Associative, 2 hops, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 2, anchored: true)), false),
-        ("Associative, 1 hop, unanchored", ThreadOptions(strategy: .associative(hops: 1, anchored: false)), false),
-        ("Associative + whole-journal meaning links (graph upper bound), floor 0.85", ThreadOptions(strategy: .associative(hops: 1, anchored: true), wholeJournalMeaning: true), true),
+        ("Associative, 1 hop, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 1, anchored: true), floor: 0.85), false),
+        ("Associative, 2 hops, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 2, anchored: true), floor: 0.85), false),
+        ("Associative, 1 hop, unanchored, floor 0.85 for matched passages", ThreadOptions(strategy: .associative(hops: 1, anchored: false), floor: 0.85), false),
+        ("Associative + whole-journal meaning links (graph upper bound), floor 0.85", ThreadOptions(strategy: .associative(hops: 1, anchored: true), floor: 0.85, wholeJournalMeaning: true), true),
     ]
 
     static let utc = ThoughtThreadTests.utc

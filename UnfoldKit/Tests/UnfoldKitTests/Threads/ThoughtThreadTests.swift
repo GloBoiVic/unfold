@@ -128,6 +128,37 @@ struct ThoughtThreadTests {
         #expect(try builder.thread(.passage(gone)).notes == [.dropped("t99@0+10", .missing)])
     }
 
+    @Test("A person's link whose end in the thread has changed is dropped, even when the range still matches a current stop")
+    func userLinkWithStaleNearEndIsDropped() throws {
+        var entries = Self.smallJournal
+        // The person linked t1 to t6, then t1 was re-transcribed: one word
+        // changed, same length, so t1's first passage keeps its range.
+        let start = try Self.citation(entries[0])
+        let far = try Self.citation(entries[5])
+        let changed = entries[0].transcript.replacingOccurrences(of: "broad", with: "small")
+        entries[0] = IndexableEntry(id: "t1", recordedAt: entries[0].recordedAt, transcript: changed, timings: evenlyTimed(changed).words)
+        let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
+        try index.sync(entries)
+        let builder = ThreadBuilder(index: index, entries: entries, reranker: WordHashEmbedder(), calendar: Self.utc)
+        let startID = IndexedPassage.id(entry: "t1", range: start.range)
+
+        for strategy in Self.strategies {
+            let thread = try builder.thread(.question("allotment"), options: ThreadOptions(strategy: strategy), userLinks: [UserLink(from: start, to: far, createdAt: .now)])
+            // t1's current passage is in the thread with the same ID the link was made on...
+            #expect(thread.stops.contains { $0.passage.id == startID })
+            // ...but the words changed, so the link brings nothing in.
+            #expect(!thread.stops.contains { $0.entry == "t6" })
+            #expect(thread.stops.flatMap(\.links).allSatisfy { !$0.isUserMade })
+            #expect(thread.notes.contains(.dropped(startID, .stale(.retranscribed))))
+        }
+    }
+
+    @Test("The default options are the recommended thread: spread by year, topic only, no floor, no links")
+    func defaultsAreTheRecommendation() {
+        let options = ThreadOptions()
+        #expect(options.strategy == .spread && options.topicOnly && options.floor == nil && options.maxStops == 10)
+    }
+
     @Test("Spreading by period gives a quiet year a stop that plain search misses")
     func spreadingReachesQuietYears() throws {
         // One 2022 mention of the allotment, then a busy 2025.
