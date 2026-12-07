@@ -37,6 +37,19 @@ Deferred, not rejected: user-created collections (journaling and creative notes 
 
 Explore whether Unfold can help the person find and revisit years of voice notes and follow how their thinking changes, with their own words as the evidence (#47). The research covers search across entries, answers that quote entries, and following a topic over time. It is research and design only: nothing ships in the app without the product owner's approval of the results, and the privacy rules and on-device-only AI are unchanged.
 
+Preferred direction for Explore, set 2026-12-06 after reviewing the research (#55 to #58). It guides the remaining research; none of it is approved for production:
+
+- One search field in a dedicated Explore tab (concept A in `docs/research/explore-design.md`). Record and Journal stay unchanged.
+- Verified, playable quotes come first; AI-written explanations are secondary and labeled.
+- Generative AI runs only when the person explicitly requests it (for example by tapping "Answer from my entries"), never automatically from a search.
+- No search history is kept.
+- The search index is rebuildable, lives in Caches outside iPhone backups, and loses an entry's text when that entry is deleted or re-transcribed. This replaces the backup notes in the research documents.
+- iOS may download Apple's on-device embedding assets, as it already does for the speech model, with that disclosed in the app and in the privacy section of `README.md`, and search falling back to keywords and dates while they're missing.
+- Connect (related passages) waits until retrieval quality supports it.
+- Build order, if approved: search, then Thought Threads (following a topic over time in the person's own words, #51), then evidence-backed answers.
+
+The leading search approach (keyword and date search with on-device contextual re-ranking, `docs/research/retrieval.md`) is not approved for production.
+
 ## Out of Scope
 
 Automatic classification or labeling of what the person said, themes, intention tracking, insights dashboards, prompts, mood tracking, streaks, reminders, health data, accounts, subscriptions, cloud AI, "digital twin" ideas, psychological judgments or advice.
@@ -52,3 +65,4 @@ Automatic classification or labeling of what the person said, themes, intention 
 - 2026-12-05: Unfold is a personal open-source project. Contributions are not expected, and there is no commitment to feature requests or releases.
 - 2026-12-05: independent review is reserved for high-risk changes; routine engineering and UI changes need automated checks and the owner's merge only (see `AGENTS.md`).
 - 2026-12-06: after using the simplified app, the product owner approved research into making Unfold more than a place to store entries (#47). "Chat with the journal" is no longer out of scope; whether any form of it ships depends on the research.
+- 2026-12-06: preferred direction for Explore recorded under Research. Production implementation of any part of it needs the product owner's approval.
