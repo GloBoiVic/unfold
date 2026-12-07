@@ -8,7 +8,7 @@ All entries in the mockups are fictional, taken from the benchmark journal in PR
 
 1. **Recommended: one search field in its own Explore tab (concept A).** You type a word, a name or a question. Matching passages from your entries appear at once, each with a play button that starts the recording at that sentence. Ask, Trace, Compare and Connect become things you do with those results, not four modes you have to pick first.
 2. **What makes it better than a generic AI chat: your own words are the answer.** An answer is a short list of quotes from your entries, in date order, each one playable. The AI's own sentence is optional, sits underneath the quotes and is labeled as AI. This follows the research in PR #56: the model quoted entries word for word every time, but its own sentence sometimes contradicted the quotes.
-3. **Explore says what it doesn't know.** When an answer is partial, Unfold says what's missing. When entries disagree, both are shown with their dates. When nothing answers the question, Unfold says so and shows the closest passages. Every answer says how much of the journal the AI read: a handful of passages, never the whole journal.
+3. **Explore says what it doesn't know.** When an answer is partial, Unfold says what's missing. When entries disagree, both are shown with their dates. When nothing it searched answers the question, Unfold says what it searched and shows the closest passages, without claiming the journal never mentions it. Every answer says how much of the journal the AI read: a handful of passages, never the whole journal.
 4. **Search never depends on the AI.** Searching, the over-time view and related passages work on every supported iPhone with Apple Intelligence off. The AI runs only when you tap for an answer, like summaries today. If it declines, fails or isn't available, you still see your entries.
 5. **Recording stays exactly as it is.** Unfold still opens on Record, one tap from recording. Explore is a third tab, using iOS's standard search tab (the round search button at the end of the tab bar).
 
@@ -73,7 +73,7 @@ C is close to step one of A's build order: the same search results, in a differe
 - Results appear as you type, best match first, with matching words highlighted. Search runs on the iPhone, in an index stored inside Unfold (not Spotlight, which would show journal text in the Home Screen search, outside the Face ID lock).
 - Each result is a passage, not a whole entry: the date, the time, a few sentences and a play button.
 - **Audio links.** The play button (▶ 0:09) starts the recording at that sentence, using the word timings Unfold already stores. Entries transcribed before word timings play from the start. Tapping a passage opens the entry with the passage highlighted and the player at that moment.
-- **Search scope.** A chip always shows what's being searched: All time, This year, Last 12 months, a season, or chosen dates. Dates in a question ("last spring", "in 2023") set the chip automatically, so you can see and correct how Unfold read them. The research recommends Unfold turn dates into a filter itself rather than ask the model to do date arithmetic.
+- **Search scope.** A chip always shows what's being searched: All time, This year, Last 12 months, a season, or chosen dates. The chip is a filter only the person sets. Dates in a question ("last spring", "in 2023") don't filter: Unfold reads them itself rather than asking the model to do date arithmetic, moves matches from that period up and shows it ("Showing spring 2023 first"), so you can see and correct how it read them. Matches from other times stay in the results, below.
 
 ### Ask
 
@@ -88,7 +88,7 @@ C is close to step one of A's build order: the same search results, in a differe
 
 ### Over Time (Trace and Compare)
 
-- The "Over time" switch shows the same results as one passage per entry, grouped by year, oldest first. Two plain facts head the list: when the topic first and last came up.
+- The "Over time" switch shows the same results as one passage per entry, grouped by year, oldest first. Two plain facts head the list: the first and latest match in what was searched (not proof of the first or last time the topic came up).
 - The earliest and latest matches are pinned side by side. Any entry can replace either side. That covers most comparisons; comparing two periods is the same view with the scope chip set.
 - No AI is involved. Unfold picks and orders the entries, as the research recommends for Thought Threads (#51). The view only shows what search found; entries that use very different words may be missing, which the build should state at the end of the list.
 
@@ -125,7 +125,7 @@ C is close to step one of A's build order: the same search results, in a differe
 Nothing in these concepts sends anything off the iPhone or changes the privacy rules.
 
 - Search, the index and answers run on the iPhone. Answers use Apple's on-device model only, never Private Cloud Compute.
-- The index lives inside Unfold, behind Face ID, never in Spotlight, and an entry's passages are removed from it, and scrubbed from the file, when the entry is deleted or re-transcribed. It's rebuildable derived data kept in Caches, outside iPhone backups (#59); if iOS clears it, Unfold rebuilds it from the journal. In the #50 prototype it's a separate file, not part of the journal's database, so it needs no data migration, but as a new store of journal text it needs independent and security review when it's built.
+- The index lives inside Unfold, never in Spotlight. Its results appear only in Unfold's own screens, behind its lock when the lock is on, and the file would have the journal's Data Protection class (to be confirmed on the iPhone). An entry's passages are removed from it, and scrubbed from the file, when the entry is deleted or re-transcribed. It's rebuildable derived data kept in Caches, outside iPhone backups (#59); if iOS clears it, Unfold rebuilds it from the journal. In the #50 prototype it's a separate file, not part of the journal's database, so it needs no data migration, but as a new store of journal text it needs independent and security review when it's built.
 - No search history is kept (decision 7).
 - Sharing stays per entry, through the share sheet.
 
