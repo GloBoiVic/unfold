@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import SQLite3
 import Testing
 @testable import UnfoldKit
@@ -10,7 +11,9 @@ import Testing
 ///     UNFOLD_RETRIEVAL_EVAL=1 swift test --filter RetrievalEvaluation
 ///
 /// UNFOLD_RETRIEVAL_SCALE=1 also builds a five-year journal of 3,650 entries.
-/// UNFOLD_RETRIEVAL_REPORT=path adds the report to that file. Results are in
+/// UNFOLD_RETRIEVAL_REPORT=path adds the report to that file; every report is
+/// also attached to the test results, which is how an iPhone run returns it
+/// (docs/research/iphone-validation.md). Results are in
 /// `docs/research/retrieval.md`.
 @Suite("Retrieval evaluation", .serialized, .enabled(if: ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_EVAL"] != nil))
 struct RetrievalEvaluation {
@@ -51,6 +54,7 @@ struct RetrievalEvaluation {
         var report = """
         # Retrieval evaluation (#50)
 
+        Device: \(DeviceStatus.summary()).
         Journal version \(journal.version), answer key version \(key.version): \(journal.entries.count) entries, \(key.questions.count) questions, \(textBytes) bytes of transcript text.
         Embedding: NLContextualEmbedding \(embedder.identifier), \(embedder.model.dimension) dimensions, reads up to \(embedder.maximumTokens) tokens.
         Keyword: SQLite \(String(cString: sqlite3_libversion())) FTS5, BM25, Porter stemming. Fusion: reciprocal rank, k = 60, up to 50 passages per ranking.
@@ -104,10 +108,7 @@ struct RetrievalEvaluation {
 
         let output = report + resources + details
         print(output)
-        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
-            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            try (existing + output).write(toFile: path, atomically: true, encoding: .utf8)
-        }
+        try Self.save(output)
     }
 
     /// Questions naming a period, on the benchmark journal, with the entry
@@ -173,10 +174,7 @@ struct RetrievalEvaluation {
         }
         report += "\n" + policies.dropFirst().map { "- \($0.0): \(better[$0.0] ?? 0) better, \(worse[$0.0] ?? 0) worse, \(lost[$0.0] ?? 0) pushed out of the top 10, of \(Self.dateQuestions.count) questions." }.joined(separator: "\n") + "\n"
         print(report)
-        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
-            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            try (existing + report).write(toFile: path, atomically: true, encoding: .utf8)
-        }
+        try Self.save(report)
     }
 
     @Test("Current and proposed (not adopted) search measures, for evaluation.md")
@@ -210,10 +208,16 @@ struct RetrievalEvaluation {
             report += "| \(name) | \(f(s.decoyRate)) | \(f(decoys)) | \(f(s.timeCoverage)) | \(f(time)) | \(hits.isEmpty ? "–" : f(Self.passageRecall(key: key, hits: hits))) |\n"
         }
         print(report)
-        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
-            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            try (existing + report).write(toFile: path, atomically: true, encoding: .utf8)
-        }
+        try Self.save(report)
+    }
+
+    /// Adds a report to UNFOLD_RETRIEVAL_REPORT (on the Mac) and attaches it
+    /// to the test results, which is how it comes back from an iPhone.
+    static func save(_ text: String) throws {
+        Attachment.record(text, named: "retrieval-report.md")
+        guard let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] else { return }
+        let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        try (existing + text).write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// Share of needed evidence groups whose key passage overlaps the best
@@ -235,6 +239,71 @@ struct RetrievalEvaluation {
         })
     }
 
+    @Test("First use on this device: embedding assets, keyword fallback, and the index file in Caches")
+    func firstUse() throws {
+        let (journal, key) = try MemoryBenchmark.load()
+        let clock = ContinuousClock()
+        let model = NLContextualEmbedding(language: .english)
+        var report = "\n## First use on this device\n\n- Device: \(DeviceStatus.summary()).\n"
+        report += "- Contextual embedding (English): \(model.map { "model \($0.modelIdentifier), assets present \($0.hasAvailableAssets)" } ?? "not offered on this system").\n"
+
+        // Without the model, search must still work: keyword and dates only.
+        let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("UnfoldRetrievalCheck-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        var url = caches.appendingPathComponent("Search.sqlite")
+        let index = try RetrievalIndex(url: url, embedder: nil)
+        report += "- SQLite \(String(cString: sqlite3_libversion())); FTS5 secure-delete \(index.ftsSecureDelete ? "on" : "unavailable, so the scrub alone removes deleted words").\n"
+        try index.sync(journal.entries.map {
+            IndexableEntry(id: $0.id, recordedAt: MemoryBenchmark.recordedDate($0.recordedAt)!, transcript: $0.transcript, timings: [])
+        })
+        var run: RetrievalScores.Run = [:]
+        let start = clock.now
+        for question in key.questions {
+            run[question.id] = try index.search(question.question, options: SearchOptions(rerank: false), reranker: nil, now: DateScopeTests.now, calendar: Self.utc).map(\.entry)
+        }
+        let scores = RetrievalScores(key: key, run: run)
+        report += "- Keyword + dates without the model: Recall@5 \(BenchmarkRunTests.f(scores.recallAt5)), \(BenchmarkRunTests.ms((clock.now - start) / key.questions.count)) ms per search.\n"
+        #expect(scores.recallAt5 > 0)
+
+        // With the assets present, load and use the model now (in Airplane Mode
+        // on the second run), and say what failed rather than stopping.
+        if let model, model.hasAvailableAssets {
+            report += "- Assets were already on this device, so the case of assets missing while offline can't be reproduced here.\n"
+            let loadStart = clock.now
+            do {
+                try model.load()
+                let loaded = clock.now - loadStart
+                let embedder = try #require(ContextualEmbedder(), "The model loaded but the embedder couldn't be made")
+                let passage = try #require(index.allPassages(of: journal.entries[0].id).first)
+                let text = try #require(QuoteLocator(journal.entries[0].transcript).substring(passage.range))
+                let vectorStart = clock.now
+                let vector = try embedder.vector(for: text)
+                let embedded = clock.now - vectorStart
+                let question = key.questions[0].question
+                let searchStart = clock.now
+                let reranked = try index.search(question, reranker: embedder, now: DateScopeTests.now, calendar: Self.utc)
+                report += "- Model loaded in \(BenchmarkRunTests.ms(loaded)) ms; one passage embedded in \(BenchmarkRunTests.ms(embedded)) ms (\(vector.count) dimensions); one re-ranked search in \(BenchmarkRunTests.ms(clock.now - searchStart)) ms, \(reranked.count) results.\n"
+            } catch {
+                report += "- Using the model failed after \(BenchmarkRunTests.ms(clock.now - loadStart)) ms: \(error.localizedDescription).\n"
+            }
+        } else {
+            report += "- Assets missing: search used keywords and dates only, as above.\n"
+        }
+
+        // What iOS reports for the index file where the design puts it (#59).
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+        url.removeAllCachedResourceValues()
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let excluded = try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        report += "- Index file in Caches: protection \((attributes[.protectionKey] as? FileProtectionType)?.rawValue ?? "none reported"), excluded from backup after setting it: \(excluded.map(String.init) ?? "unknown"). On iOS, Caches is never backed up, whatever this flag says.\n"
+        print(report)
+        try Self.save(report)
+    }
+
     @Test(
         "Build, search, update and delete costs for a five-year journal",
         .enabled(if: ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_SCALE"] != nil)
@@ -250,6 +319,7 @@ struct RetrievalEvaluation {
         let clock = ContinuousClock()
         let ms = BenchmarkRunTests.ms
         var report = "\n## Five-year synthetic journal\n\n\(entries.count) entries (two a day for five years), \(words) words, \(textBytes / 1024) KB of text. Sentences are remixed from the benchmark journal, so relevance isn't scored here. 40-word passages.\n\n"
+        report += "- Device: \(DeviceStatus.summary()).\n"
         report += "- Loading the embedding model added \((memoryWithModel - memoryAtStart) / 1_048_576) MB to the app's memory.\n"
 
         // The recommended index: keyword only, nothing embedded at index time.
@@ -312,11 +382,10 @@ struct RetrievalEvaluation {
         let yearPassages = try vectorIndex.count("passages")
         report += "- Stored vectors, for comparison (first year, \(year.count) entries, \(yearPassages) passages): embedded and indexed in \(Self.seconds(built)) (\(ms(built / yearPassages)) ms per passage), \(vectorIndex.fileSize / 1024) KB on disk. Five years would take about \(Self.seconds(built * 5)) and \(vectorIndex.fileSize * 5 / 1_048_576) MB.\n"
 
+        report += "- Peak memory footprint of the test process during the whole run: \(DeviceStatus.peakFootprint() / 1_048_576) MB.\n"
+        report += "- Device after the run: \(DeviceStatus.summary()).\n"
         print(report)
-        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
-            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            try (existing + report).write(toFile: path, atomically: true, encoding: .utf8)
-        }
+        try Self.save(report)
     }
 
     /// Fictional entries made of the benchmark's own sentences in a seeded

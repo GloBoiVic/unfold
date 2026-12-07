@@ -51,7 +51,10 @@ struct OnDeviceCapabilityProbe {
         if runs("reasoning") { await Probe.reasoning(journal: journal, report: report) }
         if runs("retrieval") { await Probe.retrieval(journal: journal, report: report) }
         report.add("\nProcess memory footprint at end: \(Probe.footprintMB()) MB")
+        report.add("Peak footprint: \(DeviceStatus.peakFootprint() / 1_048_576) MB. Device at end: \(DeviceStatus.summary())")
 
+        // The attachment is how the report comes back from an iPhone run.
+        Attachment.record(report.text, named: "capability-probe.md")
         if let path = environment["UNFOLD_PROBE_REPORT"] {
             try report.text.write(toFile: path, atomically: true, encoding: .utf8)
         }
@@ -152,6 +155,7 @@ enum Probe {
         - Hardware: \(hardware), \(memory) GB memory, \(ProcessInfo.processInfo.activeProcessorCount) cores
         - Date: \(Date.now.formatted(date: .abbreviated, time: .shortened))
         - Process footprint at start: \(footprintMB()) MB
+        - Conditions at start: \(DeviceStatus.summary())
 
         """
     }

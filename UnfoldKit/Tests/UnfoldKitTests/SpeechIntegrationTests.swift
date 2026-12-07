@@ -1,3 +1,5 @@
+// Needs the Mac's `say` command, so it isn't built for the iPhone.
+#if os(macOS)
 import Foundation
 import Testing
 @testable import UnfoldKit
@@ -39,3 +41,4 @@ struct SpeechIntegrationTests {
         print("Fictional speech timings:", words.map { "\($0.0) \($0.1.start)-\($0.1.end)" }.joined(separator: ", "))
     }
 }
+#endif

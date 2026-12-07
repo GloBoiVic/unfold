@@ -220,7 +220,7 @@ The targets are unchanged. Proposals, with scores under the current and proposed
 
 ## Still Needs the iPhone
 
-One combined session with #48's open items, on the owner's iPhone, with fictional data only and nothing installed until the owner asks. The procedure is prepared in a follow-up PR stacked on this one:
+One combined session with #48's open items, on the owner's iPhone, with fictional data only and nothing installed until the owner asks. The procedure is in [iphone-validation.md](iphone-validation.md):
 
 1. **Embedding speed:** time per passage for `NLContextualEmbedding`, and the resulting search time with re-ranking of 30 and 50 passages (Mac: about 10 ms per passage, a third of a second per search).
 2. **Index build for a five-year fictional journal:** time, peak memory, and battery and heat during the build (Mac: 5.6 s).
