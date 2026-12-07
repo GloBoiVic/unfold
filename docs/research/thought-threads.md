@@ -7,14 +7,14 @@ A **Thought Thread** here is a short list of passages about one topic, oldest fi
 ## Conclusions
 
 1. **Recommended shape: search for the topic, take the best passage from each year, show them in date order.** Unfold drops the words that frame a Trace question ("how did my view of … change over the years" becomes "leaving a steady job"), runs #58's search per year, puts the best passage of each year in the thread first and fills the rest (up to 10 stops, at most 3 per year) with the next best. No model writes anything; nothing is stored.
-2. **Dropping the framing words is the measurable gain on the benchmark.** Without it, "view" and "changed" pull in every "nothing has changed" in the journal. With it, time coverage rose from 0.78 to 0.83 and Precision@R from 0.58 to 0.63, meeting both targets.
-3. **Spreading by year protects a thread when one period dominates.** On the benchmark as written it neither helps nor hurts (time coverage 0.83 either way), because no period crowds the others in a 116-entry journal. In a stress test where the latest period of each Trace question was repeated ten times, plain search let that period fill 6 to 10 of the 10 stops and time coverage fell to 0.33. Spreading kept it to 3 stops and held 0.60. Real journals have busy periods, so this is the part worth building.
-4. **Associative links and a graph didn't help. Don't build either.** Links by shared uncommon words, shared names, the periods a passage talks about, and similar meaning were each measured. In the final settings, none of the stops they added was evidence (0 of 39 across four variants), and none raised coverage. A "graph upper bound" that compared every passage with every other (what a stored graph would give) also added 0 evidence in 13 stops. Following links added 30% to 115% to the time per thread.
+2. **Dropping the framing words is the measurable gain on the benchmark, but a small one.** Without it, "view" and "changed" pull in every "nothing has changed" in the journal. With it, time coverage rose from 0.78 to 0.83 and Precision@R from 0.58 to 0.63, meeting both targets. The whole time-coverage gain is one period of one question (trace-05, Nell: 0.75 to 1.00). Leaving out the two no-change questions (trace-03, trace-04), as `evaluation.md` proposes, time coverage is 0.72 with topic words dropped against 0.63 without, both below 0.80. I wrote the framing-word list after the first run showed the problem, so this gain was found on the same benchmark it's measured on.
+3. **Spreading by year limits the damage when one period dominates.** On the benchmark as written it neither helps nor hurts (time coverage 0.83 either way), because no period crowds the others in a 116-entry journal. I then designed a stress test, after seeing that result: the latest period of each Trace question with three or more periods is repeated ten times. On those four questions both methods start at 0.79. Plain search let the busy period fill 6 to 10 of the 10 stops and fell to 0.33; spreading kept it to 3 stops and fell less, to 0.60. Real journals have busy periods, so this is the part worth building, but the test is artificial (copied entries).
+4. **Associative links and a graph didn't help. Don't build either.** Links by shared uncommon words, shared names, the periods a passage talks about, and similar meaning were each measured. In the final settings, none of the stops they added was evidence (0 of 39 stop and link-kind pairs across four variants; a stop added by two kinds of link counts twice), and none raised coverage. A "graph upper bound" that compared every passage with every other (what a stored graph would give) also added no evidence (0 of 13 pairs). Following links added 35% to 115% to the time per thread.
 5. **Some periods can't be found by any method tested.** For "how did my view of leaving a steady job change", 2022, 2024 and 2025 talk about "freelance", "drop a day at Halberd" and "three days at Halberd", with none of the question's words. Search, spreading, links and the graph all missed them (2 of 5 periods). A thread can have gaps, and the screen must not suggest it's complete.
 6. **A thread can't tell when a thought isn't in the journal.** 6 of 7 questions with no answer still produced a thread of loosely related passages. One-period threads are flagged ("found in one year only"), and nothing in a thread claims a change, but deciding "your journal doesn't say" stays with the answer layer (#52), as `retrieval.md` already concluded for search.
 7. **Ambiguous names need a choice from you.** A relevance floor (keep a stop only if it scores at least 85% of the best) cleans up name mix-ups: "my cousin Sam" went from 6 stops about the other Sam to none, and "the Juniper cafe" from 3 stops about the cat to none. The same floor cut the Nell thread from 9 stops to 2 and its time coverage from 1.00 to 0.25. See [Decisions for you](#decisions-for-you).
 8. **Retrospective dates work when they're spoken explicitly.** "At Nan's funeral, in February 2023" (recorded January 2026) is read as an event date and shown as "recorded 11 Jan 2026 · about February 2023". All 3 explicit event dates in the journal were read, with no false readings; the 3 relative ones ("the Thursday before") were not.
-9. **It's as fast as search and stores nothing.** On the Mac, a thread over a five-year journal (3,650 entries) took 0.36 s median and 0.44 s at p95, against 0.29 s for plain search. Without Apple's embedding assets (for example a first use in Airplane Mode), threads fall back to keywords and dates in about 4 ms with the same time coverage (0.83) but more name mix-ups. Threads add no storage beyond #58's search index and no measurable memory. The iPhone is unmeasured.
+9. **It's close to search speed and stores nothing.** On the Mac, a thread over a five-year journal (3,650 entries) took 0.33 s median and 0.40 s at p95, against 0.28 s for plain search. Without Apple's embedding assets (for example a first use in Airplane Mode), threads fall back to keywords and dates in about 4 ms with the same time coverage (0.83). What's lost: Precision@R falls from 0.60 to 0.49, the decoy rate rises from 0.26 to 0.32 (0.13 to 0.20 on answerable questions), and threads started from a Compare passage show the other side's quote in none of the five questions (0.00 against 0.20). Threads add no storage beyond #58's search index and no measurable memory. The iPhone is unmeasured.
 
 ## Scores Against the Targets
 
@@ -28,8 +28,9 @@ Benchmark journal version 1, answer key version 1, 40-word passages, release bui
 | Time coverage (Trace) | ≥ 0.80 | 0.78 | 0.83 | **0.83** | Yes |
 | Contradiction coverage | ≥ 0.80 | 1.00 | 1.00 | **1.00** | Yes |
 | Decoy rate | ≤ 0.20 | 0.32 | 0.32 | **0.26** | No (0.13 on answerable questions) |
-| Time coverage, crowded period (stress test, not a target) | – | – | 0.33 | **0.60** | – |
-| Thread time, five-year journal (Mac) | – | – | 0.29 s | **0.36 s** (p95 0.44 s) | – |
+| Time coverage, crowded period (stress test designed after the results, not a target; 0.79 for both before crowding) | – | – | 0.33 | **0.60** | – |
+| Time coverage without the no-change questions (trace-01, 02, 05) | – | 0.63 | 0.72 | **0.72** | – |
+| Thread time, five-year journal (Mac) | – | – | 0.28 s | **0.33 s** (p95 0.40 s) | – |
 
 Called directly, #58's revised search scores the same here as shown as a thread (0.75 / 0.84 / 0.58), matching `retrieval.md`.
 
@@ -41,20 +42,20 @@ All on the same benchmark; full output in [thought-threads-eval-output.md](thoug
 
 | Option | Time cov. | Quote shows the evidence (Trace) | Stops that are evidence (Trace) | Contradictions, both sides | Name mix-ups (wrong-referent stops, 4 questions) | Stops per thread | Mac, benchmark median |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| #58 search, question as asked, by date | 0.78 | 0.61 | 0.35 | 3 of 3 | 11 | 9.0 | 287 ms |
-| #58 search, topic only, by date | 0.83 | 0.70 | 0.45 | 3 of 3 | 14 | 8.8 | 193 ms |
-| **Spread by year, topic only, no floor** | **0.83** | **0.70** | **0.45** | **3 of 3** | **13** | **8.2** | **181 ms** |
-| Spread, floor 0.85 | 0.68 | 0.55 | 0.46 | 3 of 3 | 4 | 6.7 | 188 ms |
-| Spread, floor 0.90 | 0.68 | 0.55 | 0.50 | 2 of 3 | 4 | 5.2 | 181 ms |
+| #58 search, question as asked, by date | 0.78 | 0.61 | 0.35 | 3 of 3 | 11 | 9.0 | 233 ms |
+| #58 search, topic only, by date | 0.83 | 0.70 | 0.45 | 3 of 3 | 14 | 8.8 | 181 ms |
+| **Spread by year, topic only, no floor** | **0.83** | **0.70** | **0.45** | **3 of 3** | **13** | **8.2** | **173 ms** |
+| Spread, floor 0.85 | 0.68 | 0.55 | 0.46 | 3 of 3 | 4 | 6.7 | 179 ms |
+| Spread, floor 0.90 | 0.68 | 0.55 | 0.50 | 2 of 3 | 4 | 5.2 | 175 ms |
 | Spread, keywords only (no embedding assets) | 0.83 | 0.74 | 0.45 | 3 of 3 | 9 | 8.2 | 4 ms |
-| Associative links, 1 hop, floor 0.85 | 0.68 | 0.55 | 0.45 | 3 of 3 | 4 | 7.1 | 295 ms |
-| Associative links, 2 hops, floor 0.85 | 0.68 | 0.55 | 0.45 | 3 of 3 | 4 | 7.2 | 389 ms |
-| Associative links, 1 hop, links decide alone | 0.68 | 0.55 | 0.33 | 3 of 3 | 4 | 8.1 | 294 ms |
-| Graph upper bound (every passage compared with every other), floor 0.85 | 0.68 | 0.55 | 0.43 | 3 of 3 | 4 | 7.4 | 240 ms, after 2.9 s of precomputing |
+| Associative links, 1 hop, floor 0.85 | 0.68 | 0.55 | 0.45 | 3 of 3 | 4 | 7.1 | 271 ms |
+| Associative links, 2 hops, floor 0.85 | 0.68 | 0.55 | 0.45 | 3 of 3 | 4 | 7.2 | 372 ms |
+| Associative links, 1 hop, links decide alone | 0.68 | 0.55 | 0.33 | 3 of 3 | 4 | 8.1 | 258 ms |
+| Graph upper bound (every passage compared with every other), floor 0.85 | 0.68 | 0.55 | 0.43 | 3 of 3 | 4 | 7.4 | 222 ms, after 2.6 s of precomputing |
 
 "Quote shows the evidence" is the share of periods where the passage shown overlaps the answer key's passage, not just the right entry. It's lower than time coverage because the best-matching passage of an entry isn't always the one that carries the thought.
 
-The floors were chosen by sweeping 0.80, 0.85 and 0.90 on this same benchmark, so they're tuned to it. An earlier floor measured from the median score was dropped after one run because it cut threads to 2 or 3 stops; its results are not in the table.
+The floors were chosen by sweeping 0.80, 0.85 and 0.90 on this same benchmark, so they're tuned to it. An earlier floor measured from the median score was dropped after one run because it cut threads to 2 or 3 stops; its results are not in the table. The other settings were set once and not swept: 30 passages always re-ranked (#58's re-rank depth), 6 more per year (enough to give each of five years a look within about twice #58's re-ranking cost), at most 3 stops per year (so no year takes more than a third of a 10-stop thread), and 300 keyword passages considered. Shared-word links need at least two shared uncommon words; that was raised from one after the first run joined passages on single words like "full" and "open".
 
 ### Threads started from a passage
 
@@ -62,22 +63,22 @@ The person might start a thread from a passage they're reading ("follow this"). 
 
 | Option | Trace (5) | Compare (5) | Connect (4) |
 | --- | --- | --- | --- |
-| #58 search | 0.67 | 0.20 | 0.46 |
+| #58 search | 0.72 | 0.20 | 0.46 |
 | Spread by year | 0.72 | 0.20 | 0.54 |
 | Associative links, 1 hop | 0.72 | 0.20 | 0.54 |
 | Graph upper bound | 0.73 | 0.20 | 0.54 |
 
-Spreading helps a little here too. Links add nothing beyond it. Compare questions stay at 0.20 because the other side of a comparison (Theo's reaction when starting from Marta's) isn't similar to the starting passage, which is expected.
+Spreading helps on Connect only (0.46 to 0.54); on Trace it ties #58's search at 0.72. Links add nothing beyond spreading, and the graph upper bound gains one period on one question (0.73). Compare questions stay at 0.20 because the other side of a comparison (Theo's reaction when starting from Marta's) isn't similar to the starting passage, which is expected.
 
 ## How a Thread Is Built
 
 For "How did things between me and my sister Nell change?":
 
 1. **Topic.** Framing words (view, feel, change, over, years, things, between and similar, a fixed generic list) are dropped, leaving "me and my sister Nell". If nothing but framing is left, the question is used as asked.
-2. **Candidates per year.** #58's keyword index returns up to 300 matching passages. The best 30 overall and the best 6 from each year are kept, so a quiet year still gets considered.
+2. **Candidates per year.** #58's keyword index returns up to 300 matching passages. The best 30 overall and the best 6 from each year are kept, so a quiet year still gets considered. If the question names a period ("in 2023"), the prototype uses those periods instead of years and keeps only passages recorded in them, so other years are left out of the thread. That differs from #58's search, where a named period only moves its entries up and never hides others. I recommend threads follow #58: put the named period's stops first and keep the other years after them, so a period that's really an event date ("summer 2019", recorded in 2024) can't empty the thread. Not measured.
 3. **Meaning.** Those passages are re-ranked with Apple's contextual embedding against the topic (#58's late interaction), and keyword and meaning order are combined as in #58.
 4. **One per year, then the rest.** The best passage of each year goes in first; the remaining stops (up to 10 in all, at most 3 from one year) go to the next best.
-5. **Verify and order.** Every stop goes through #58's `PassageResolver`, which checks the passage against the entry's current transcript and word timings. A stop keeps no words of its own: the screen asks the resolver for the words (and the sentences around them) each time it shows a stop, and gets them only while the passage still matches. The audio position comes from the current timings. A passage whose transcript or timings changed since it was indexed is left out, with a note. Stops are shown oldest first by recording date, with any explicit event date the quote names.
+5. **Verify and order.** Every stop goes through #58's `PassageResolver`, which checks the passage against the entry's current transcript and word timings. A stop keeps no quote of its own: the screen asks the resolver for the quote (and the sentences around them) each time it shows a stop, and gets it only while the passage still matches. With the associative strategies, link labels also carry the few matched words ("shared words: salary, freelance", "name: Nell"), taken from resolver-checked text when the thread is built; they are index terms, not quotes. The audio position comes from the current timings. A passage whose transcript or timings changed since it was indexed is left out, with a note. Stops are shown oldest first by recording date, with any explicit event date the quote names.
 
 Nothing in steps 1 to 5 uses the language model, and nothing is written to disk.
 
@@ -128,11 +129,11 @@ The same thread also shows the coffee table decoy (June 2022), a New Year's Eve 
 
 Every link in the prototype carries its kind, the passages it starts from (with their recording dates) and whether Unfold inferred it or the person made it (`ThreadLink` in the code). The fast tests check that every non-search link names at least one real source passage with the right date, and that nothing inferred is ever marked as made by the person.
 
-| Link | What it means | Stops it added that were evidence (final settings) |
+| Link | What it means | Stops it added that were evidence (stop and link-kind pairs, final settings) |
 | --- | --- | --- |
 | Matches the topic | The passage matches the thread's topic (keywords and meaning). No source passage: it starts from the topic. | (the thread itself) |
-| Shared uncommon words | Shares at least two words that appear in under 5% of entries with a passage already in the thread | 0 of 4 |
-| Shared name | Mentions a name a passage in the thread mentions | 0 of 21 |
+| Shared uncommon words | Shares at least two words that appear in under 5% of entries with a passage already in the thread | 0 of 3 |
+| Shared name | Mentions a name a passage in the thread mentions | 0 of 22 |
 | Same period | Recorded in a period a passage in the thread talks about ("in February 2023") | none added |
 | Similar meaning | Close in meaning to a passage in the thread (passage to passage) | 0 of 14 (11 of them from the graph upper bound) |
 | Made by the person | The person linked two passages themselves (design option, below) | not measured: no data |
@@ -169,10 +170,10 @@ Shipping it would mean storing links in the journal, which is a SwiftData model 
 ## Decisions for You
 
 1. **How strict a thread is about relevance** (affects name mix-ups and gaps). Options:
-   - A. **No floor** (recommended for now): the most complete thread, with some wrong-referent stops (13 across the four name questions). You judge each quote yourself.
+   - A. **No floor**: the most complete thread, with some wrong-referent stops (13 across the four name questions). You judge each quote yourself.
    - B. **Floor 0.85**: cleaner threads (4 wrong-referent stops), but real stops drop out (time coverage 0.83 to 0.68; the Nell thread loses 7 of 9 stops).
-   - C. **Both, split on screen**: closest matches first, the rest folded under something like "more passages that mention these words". Best of both on paper; a design question for #53 and not measured as a layout.
-   My recommendation is C, falling back to A if C makes the screen too busy. Either way, threads must never be presented as complete or as proof that a view changed.
+   - C. **Both, split on screen**: closest matches first, the rest folded under something like "more passages that mention these words". A design question for #53, not measured as a layout.
+   **Recommendation: C.** If the design review finds C too busy, fall back to A, which is what the prototype does by default. Either way, threads must never be presented as complete or as proof that a view changed.
 2. **Order by recording date or by event date.** Recommended: by recording date (when you said it), with the event date shown beside it ("recorded Jan 2026 · about Feb 2023"). Reordering by event date would put a 2026 reflection among 2023 entries.
 
 ## Privacy and Storage
@@ -180,7 +181,7 @@ Shipping it would mean storing links in the journal, which is a SwiftData model 
 - **Nothing new stored.** A thread is computed when asked for and discarded. It reads #58's keyword index and the journal; it writes nothing. No search or thread history is kept.
 - **No model writing.** Threads use Apple's contextual embedding (Natural Language, on-device) for re-ranking, as #58's search does. No Foundation Models call, no generated text. If an explanation is ever added, it should come only on request and be labelled as AI, as your direction says.
 - **No network, no new dependencies.** The prototype is in the test target only. `scripts/check-privacy.sh` is unchanged and passes.
-- **Offline.** Without the embedding assets, threads use keywords and dates only (4 ms on the benchmark, same time coverage, more name mix-ups).
+- **Offline.** Without the embedding assets, threads use keywords and dates only (4 ms on the benchmark, same time coverage 0.83). The cost is lower precision: Precision@R 0.49 against 0.60, decoy rate 0.32 against 0.26 (0.20 against 0.13 on answerable questions), and no other-side quote in threads started from a Compare passage (0.00 against 0.20).
 
 ## Needed Changes in #58's Search Code
 
@@ -194,7 +195,7 @@ Noted, not made (the Retrieval files belong to #58):
 
 For the one combined session being prepared for #48 and #50, on the owner's iPhone, fictional journal only, a build installed only when the owner asks:
 
-1. **Thread time on a five-year fictional journal**, recommended settings: median and p95 (Mac: 0.36 s and 0.44 s). It re-ranks up to 30 + 6 per year passages, so it depends on the per-passage embedding time #58 already lists.
+1. **Thread time on a five-year fictional journal**, recommended settings: median and p95 (Mac: 0.33 s and 0.40 s). It re-ranks up to 30 + 6 per year passages, so it depends on the per-passage embedding time #58 already lists.
 2. **Thread time without the embedding assets** (Airplane Mode before iOS downloads them): the keywords-and-dates fallback (Mac: 4 ms on the benchmark).
 3. **Memory while building a thread** with the embedding model loaded (Mac: no measurable change beyond #58's 5 to 13 MB for loading the model).
 4. **Word-frequency table for shared-word links**, only if links are pursued (Mac: 0.47 s for 3,650 entries; FTS5's vocabulary table could replace it).
@@ -211,14 +212,14 @@ The targets in `evaluation.md` are unchanged and all results above use them. Sug
 
 ## How It Was Measured
 
-- **Hardware:** MacBook Pro (M4 Pro, 24 GB), macOS 27.2, Xcode 27.2, release build, on #58's branch at `8183bab` (its revised search, dates and `PassageResolver`). Re-run on #58's `2faa8a6` (citations hold a quote fingerprint instead of words; the resolver is the only source of words and context): every score and example thread was identical, and times moved by under 10%, within run-to-run noise. The numbers here and in the output file are from the `8183bab` run. `NLContextualEmbedding` English, 512 dimensions, assets already installed.
+- **Hardware:** MacBook Pro (M4 Pro, 24 GB), macOS 27.2, Xcode 27.2, release build. **All numbers here and in the output file come from this branch at commit `0d7a71d`**, which includes #58 at `2faa8a6`; later commits change only documentation. Earlier runs on #58's `8183bab` gave the same scores. `NLContextualEmbedding` English, 512 dimensions, assets already installed.
 - **Data:** the #49 benchmark (116 entries, 43 questions, versions 1 and 1) with synthetic word timings for audio positions; the #58 five-year synthetic journal (3,650 entries, 29,607 passages) for speed only. Name labels for the ambiguity test were made by reading the journal and are not part of the answer key.
 - **Code** (test target only), in `UnfoldKit/Tests/UnfoldKitTests/Threads/`:
   - `ThoughtThread.swift`: threads, stops, links, event-date reading, and quote checking through #58's `PassageResolver`.
   - `ThreadBuilder.swift`: the strategies (search by date, spread by year, associative links, the graph upper bound).
   - `ThoughtThreadTests.swift`: fast tests that run with every `./scripts/test.sh`, using a fake embedder: stops in date order with exact quotes and audio positions, every link naming its sources, the person's links labelled as theirs, re-transcribed, re-timed and deleted passages dropped, quiet years reached by spreading, expansion bounded, missing evidence flagged, event dates, topics and names.
   - `ThreadEvaluation.swift`: the opt-in measurement harness.
-- **Raw output** of the final run: [thought-threads-eval-output.md](thought-threads-eval-output.md). Scores are deterministic across runs; times vary by 10 to 20%; memory changes were within a few hundred KB of zero in every run, which is noise.
+- **Raw output** of the final run: [thought-threads-eval-output.md](thought-threads-eval-output.md). Scores are the same across runs, except that the link tallies of the unanchored variant move by one or two stops between runs (ties broken in hash order); times vary by 10 to 20%; memory changes were within a few hundred KB of zero in every run, which is noise.
 
 To reproduce (needs the embedding assets; about five minutes, add the scale run for another two):
 
@@ -231,7 +232,7 @@ UNFOLD_THREADS_EVAL=1 UNFOLD_THREADS_SCALE=1 UNFOLD_THREADS_REPORT=/tmp/threads.
 ## Limitations
 
 - **Five Trace questions.** Time coverage moves in steps of about 0.05 per period. The difference between 0.78 and 0.83 is one period of one question (Nell).
-- **Tuned on the test.** The topic word list was written as generic framing words before running, but the floors were swept on this benchmark. The stress test was designed after seeing that spreading made no difference on the plain benchmark; it tests a real mechanism but is artificial (copied entries).
+- **Tuned on the test.** The topic word list is generic framing words, but I wrote it after the first run showed framing words pulling in "nothing has changed" passages. The floors were swept on this benchmark, and the shared-word minimum was raised after one run. The stress test was designed after seeing that spreading made no difference on the plain benchmark; it tests a real mechanism but is artificial (copied entries).
 - **Clean, small, one author.** No recognition errors, 116 entries. Name and word links may behave differently on real speech and thousands of entries.
 - **No usefulness judgment.** Whether a thread helps you see how a thought developed can't be scored here. That's for the design review (#53) and your own use.
 

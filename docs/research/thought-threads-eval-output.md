@@ -8,18 +8,18 @@ Each thread is at most 10 stops. Search targets are scored on the thread's entri
 | Strategy | Recall@5 | Recall@10 | Precision@R | Time cov. | Contra. cov. | Decoy rate | Decoys (answerable) | Median / p95 ms | Memory change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | #58 search called directly (check) | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | | | |
-| Hybrid (#58), question as asked | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | 0.13 | 287.332 / 332.712 | 336 KB |
-| Hybrid (#58), topic only | 0.71 | 0.82 | 0.63 | 0.83 | 1.00 | 0.32 | 0.13 | 193.320 / 324.757 | 16 KB |
-| Spread by year, no floor | 0.64 | 0.76 | 0.60 | 0.83 | 1.00 | 0.26 | 0.13 | 181.282 / 370.219 | 640 KB |
-| Spread by year, floor 0.80 | 0.66 | 0.74 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 190.234 / 365.783 | 80 KB |
-| Spread by year, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 187.500 / 361.688 | -880 KB |
-| Spread by year, floor 0.90 | 0.69 | 0.72 | 0.55 | 0.68 | 0.67 | 0.21 | 0.13 | 181.109 / 364.755 | 0 KB |
-| Spread by year, no floor, keywords only (no embedding assets) | 0.61 | 0.76 | 0.49 | 0.83 | 1.00 | 0.32 | 0.20 | 3.883 / 4.885 | 32 KB |
-| Spread by year, floor 0.85, question as asked | 0.69 | 0.80 | 0.55 | 0.78 | 1.00 | 0.26 | 0.13 | 244.658 / 339.324 | -1296 KB |
-| Associative, 1 hop, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 294.983 / 476.590 | 1088 KB |
-| Associative, 2 hops, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 388.613 / 674.303 | -2320 KB |
-| Associative, 1 hop, unanchored | 0.65 | 0.77 | 0.58 | 0.68 | 1.00 | 0.16 | 0.13 | 293.829 / 491.006 | -256 KB |
-| Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.63 | 0.76 | 0.56 | 0.68 | 1.00 | 0.21 | 0.13 | 240.363 / 276.581 (precomputing every passage's token vectors took 2904.955 ms, not counted) | 224 KB |
+| Hybrid (#58), question as asked | 0.75 | 0.84 | 0.58 | 0.78 | 1.00 | 0.32 | 0.13 | 233.158 / 286.401 | 352 KB |
+| Hybrid (#58), topic only | 0.71 | 0.82 | 0.63 | 0.83 | 1.00 | 0.32 | 0.13 | 180.839 / 292.059 | -640 KB |
+| Spread by year, no floor | 0.64 | 0.76 | 0.60 | 0.83 | 1.00 | 0.26 | 0.13 | 173.173 / 313.750 | -272 KB |
+| Spread by year, floor 0.80 | 0.66 | 0.74 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 173.958 / 325.817 | -1456 KB |
+| Spread by year, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.26 | 0.13 | 178.573 / 319.111 | -400 KB |
+| Spread by year, floor 0.90 | 0.69 | 0.72 | 0.55 | 0.68 | 0.67 | 0.21 | 0.13 | 174.561 / 310.692 | -32 KB |
+| Spread by year, no floor, keywords only (no embedding assets) | 0.61 | 0.76 | 0.49 | 0.83 | 1.00 | 0.32 | 0.20 | 3.971 / 4.701 | 32 KB |
+| Spread by year, floor 0.85, question as asked | 0.69 | 0.80 | 0.55 | 0.78 | 1.00 | 0.26 | 0.13 | 227.711 / 306.929 | 0 KB |
+| Associative, 1 hop, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 270.835 / 450.075 | 96 KB |
+| Associative, 2 hops, anchored, floor 0.85 | 0.67 | 0.77 | 0.58 | 0.68 | 1.00 | 0.21 | 0.13 | 371.546 / 588.026 | -432 KB |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | 0.65 | 0.77 | 0.58 | 0.68 | 1.00 | 0.16 | 0.13 | 258.329 / 448.014 | -48 KB |
+| Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.63 | 0.76 | 0.56 | 0.68 | 1.00 | 0.21 | 0.13 | 222.005 / 266.852 (precomputing every passage's token vectors took 2556.729 ms, not counted) | 32 KB |
 
 ## Thread measures
 
@@ -37,7 +37,7 @@ Trace: 5 questions. Passage time cov.: share of periods whose shown quote overla
 | Spread by year, floor 0.85, question as asked | 0.78 | 0.61 | 0.44 | 3 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 6.9 | 6 of 7 |
 | Associative, 1 hop, anchored, floor 0.85 | 0.68 | 0.55 | 0.45 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 7.1 | 6 of 7 |
 | Associative, 2 hops, anchored, floor 0.85 | 0.68 | 0.55 | 0.45 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 7.2 | 6 of 7 |
-| Associative, 1 hop, unanchored | 0.68 | 0.55 | 0.33 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 8.1 | 6 of 7 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | 0.68 | 0.55 | 0.33 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 8.1 | 6 of 7 |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.68 | 0.55 | 0.43 | 5 | 3 of 3 / 3 of 3 | 3 / 3 of 6 | 7.4 | 6 of 7 |
 
 ## Trace questions, per strategy (time coverage, stops)
@@ -54,7 +54,7 @@ Trace: 5 questions. Passage time cov.: share of periods whose shown quote overla
 | Spread by year, floor 0.85, question as asked | 0.40 (10) | 0.75 (5) | 1.00 (10) | 1.00 (6) | 0.75 (5) |
 | Associative, 1 hop, anchored, floor 0.85 | 0.40 (10) | 0.75 (5) | 1.00 (8) | 1.00 (4) | 0.25 (2) |
 | Associative, 2 hops, anchored, floor 0.85 | 0.40 (10) | 0.75 (5) | 1.00 (8) | 1.00 (4) | 0.25 (2) |
-| Associative, 1 hop, unanchored | 0.40 (10) | 0.75 (10) | 1.00 (8) | 1.00 (5) | 0.25 (7) |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | 0.40 (10) | 0.75 (10) | 1.00 (8) | 1.00 (5) | 0.25 (7) |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.40 (10) | 0.75 (5) | 1.00 (9) | 1.00 (4) | 0.25 (2) |
 
 ## Crowded period stress test
@@ -83,7 +83,7 @@ Seed: the key's anchor passage for Connect questions, otherwise the earliest req
 | Spread by year, floor 0.85, question as asked | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
 | Associative, 1 hop, anchored, floor 0.85 | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
 | Associative, 2 hops, anchored, floor 0.85 | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
-| Associative, 1 hop, unanchored | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | 0.72 / 0.58 | 0.20 / 0.20 | 0.54 / 0.42 |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 0.73 / 0.60 | 0.20 / 0.20 | 0.54 / 0.42 |
 
 ## Ambiguous names
@@ -102,7 +102,7 @@ Stops whose entry mentions the name: right referent / wrong referent (labels fro
 | Spread by year, floor 0.85, question as asked | 6 / 1 | 2 / 0 | 5 / 1 | 2 / 0 |
 | Associative, 1 hop, anchored, floor 0.85 | 6 / 2 | 2 / 0 | 6 / 2 | 2 / 0 |
 | Associative, 2 hops, anchored, floor 0.85 | 6 / 2 | 2 / 0 | 6 / 2 | 2 / 0 |
-| Associative, 1 hop, unanchored | 6 / 2 | 2 / 0 | 6 / 2 | 2 / 0 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | 6 / 2 | 2 / 0 | 6 / 2 | 2 / 0 |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | 6 / 2 | 2 / 0 | 6 / 2 | 2 / 0 |
 
 ## Link quality
@@ -115,9 +115,9 @@ Stops that are in a thread only because of a link (not matched by the question),
 | Associative, 2 hops, anchored, floor 0.85 | shared name | 3 | 0 | 0.00 |
 | Associative, 2 hops, anchored, floor 0.85 | shared words | 1 | 0 | 0.00 |
 | Associative, 2 hops, anchored, floor 0.85 | similar meaning | 2 | 0 | 0.00 |
-| Associative, 1 hop, unanchored | shared name | 13 | 0 | 0.00 |
-| Associative, 1 hop, unanchored | shared words | 3 | 0 | 0.00 |
-| Associative, 1 hop, unanchored | similar meaning | 1 | 0 | 0.00 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | shared name | 14 | 0 | 0.00 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | shared words | 2 | 0 | 0.00 |
+| Associative, 1 hop, unanchored, floor 0.85 for matched passages | similar meaning | 1 | 0 | 0.00 |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | shared name | 2 | 0 | 0.00 |
 | Associative + whole-journal meaning links (graph upper bound), floor 0.85 | similar meaning | 11 | 0 | 0.00 |
 
@@ -741,7 +741,7 @@ Read 3 event dates in 116 entries. Key notes: 6; matched 3. Missed: m030 (2023-0
   
   Why: matches the question (inferred); similar meaning to m043@0+202 (2023-08-27), 0.71 (inferred)
 
-Thread builder set-up (word frequencies for 3650 entries): 471.938 ms.
+Thread builder set-up (word frequencies for 3650 entries): 466.183 ms.
 
 ## Five-year synthetic journal
 
@@ -749,8 +749,8 @@ Thread builder set-up (word frequencies for 3650 entries): 471.938 ms.
 
 | Strategy | Median / p95 ms | Memory change |
 | --- | --- | --- |
-| Hybrid (#58), topic only | 292.317 / 352.487 | 48 KB |
-| Spread by year, no floor | 355.743 / 440.515 | -208 KB |
-| Spread by year, floor 0.85 | 345.549 / 440.319 | 0 KB |
-| Associative, 1 hop, anchored, floor 0.85 | 457.832 / 659.006 | 0 KB |
-| Associative, 2 hops, anchored, floor 0.85 | 502.487 / 721.655 | 16 KB |
+| Hybrid (#58), topic only | 282.776 / 305.749 | -288 KB |
+| Spread by year, no floor | 328.532 / 403.224 | -128 KB |
+| Spread by year, floor 0.85 | 326.111 / 414.534 | 0 KB |
+| Associative, 1 hop, anchored, floor 0.85 | 440.003 / 627.474 | 64 KB |
+| Associative, 2 hops, anchored, floor 0.85 | 516.936 / 730.549 | 0 KB |
