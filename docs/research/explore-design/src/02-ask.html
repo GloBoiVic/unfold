@@ -65,7 +65,7 @@ const p4 = phone({
     <div class="opt"><div>Last 12 months</div></div>
     <div class="opt" style="outline:2px solid var(--accent)"><div>Spring 2025<div class="s">Mar to May 2025 · 9 entries</div></div><span class="ck">✓</span></div>
     <div class="opt"><div>Choose dates…</div></div>
-    <div style="font-size:13px;color:var(--secondary);line-height:1.35;padding:4px 4px 0">Words like "last spring" or "in 2023" in a question set this for you. You can always see and change it here.</div>
+    <div style="font-size:13px;color:var(--secondary);line-height:1.35;padding:4px 4px 0">Only you set this. Words like "last spring" in a question move matches from then up instead, shown as "Showing spring 2025 first", and hide nothing.</div>
   </div>`,
 });
 
@@ -76,7 +76,7 @@ board(
     col(p1, `<span class="tag">1 · Typing</span><br>Matching passages appear as you type, best match first, with your words highlighted. <b>▶ 0:09</b> plays the recording from that sentence (word timings). Entries from before word timings play from the start. The scope chip always shows what's being searched.`),
     col(p2, `<span class="tag">2 · Answer: partial and contradictory</span><br>The quotes carry the answer. The dashed box says what the 6 passages searched don't show, and that the journal may still mention it: search can't prove something was never said. The quotes disagree, so they're shown side by side in date order; the AI line may point that out but is never the only place it appears. The footer says how much the AI actually read.`),
     col(p3, `<span class="tag">3 · Into the entry</span><br>Tapping a quote opens the entry with the passage highlighted and the player at that moment, playing. Everything else is the existing entry screen. <i>Explore</i> goes back to the answer.`),
-    col(p4, `<span class="tag">4 · Search scope</span><br>Scope is a visible chip, not hidden model behavior. Dates in a question ("last spring") become a date filter that Unfold applies itself, as the research recommends, and show up here so you can check them.`),
+    col(p4, `<span class="tag">4 · Search scope</span><br>Scope is a visible chip, not hidden model behavior, and only the person sets it: choosing Spring 2025 searches only those dates. Dates in a question ("last spring") don't filter. Unfold reads them itself, as the research recommends, moves matches from that period up and says so ("Showing spring 2025 first"); other matches stay below.`),
   ]]
 );
 </script>

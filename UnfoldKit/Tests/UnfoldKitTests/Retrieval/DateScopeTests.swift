@@ -181,4 +181,25 @@ struct DateScopeTests {
         let eventWithout = try index.search(event, options: SearchOptions(dates: false), now: Self.now, calendar: Self.utc).map(\.entry)
         #expect(eventWithDates == eventWithout)
     }
+
+    @Test("Ten matches from the named period can push a match from outside it below the first page, but never out of the ranking")
+    func outsideMatchCanLeaveTheFirstPage() throws {
+        let index = try RetrievalIndex(url: nil, embedder: nil)
+        // Eleven March 2023 entries mention the kayak; the one that answers the question is from 2024.
+        var entries = (1...11).map { day in
+            IndexableEntry(id: "march-\(day)", recordedAt: Self.date(String(format: "2023-03-%02dT09:00:00", day)), transcript: "Took the kayak out on the reservoir again.", timings: [])
+        }
+        entries.append(IndexableEntry(id: "answer", recordedAt: Self.date("2024-05-02T09:00:00"), transcript: "Selling the kayak to a neighbour today.", timings: []))
+        try index.sync(entries)
+        let question = "When did I sell the kayak in March 2023?"
+
+        // Default page of 10: the eleven in-period matches fill it.
+        let page = try index.search(question, now: Self.now, calendar: Self.utc)
+        #expect(page.count == 10 && page.allSatisfy(\.inNamedPeriod))
+        #expect(!page.contains { $0.entry == "answer" })
+        // It's still ranked, right after them, and dates off puts it first.
+        let all = try index.search(question, limit: 50, now: Self.now, calendar: Self.utc)
+        #expect(all.firstIndex { $0.entry == "answer" } == 11)
+        #expect(try index.search(question, options: SearchOptions(dates: false), now: Self.now, calendar: Self.utc).first?.entry == "answer")
+    }
 }

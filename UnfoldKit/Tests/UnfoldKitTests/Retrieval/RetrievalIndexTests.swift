@@ -116,10 +116,11 @@ struct RetrievalIndexTests {
         #expect(try index.allPassages(of: "e1").allSatisfy { $0.audioStart != nil })
     }
 
-    @Test("Deleting an entry removes its passages, and its words from the file")
-    func deletionRemovesText() throws {
+    @Test("Deleting an entry removes its passages, and its words from the file, with or without FTS5's secure-delete", arguments: [false, true])
+    func deletionRemovesText(ftsSecureDelete: Bool) throws {
         let url = try Self.temporaryFile()
-        let index = try RetrievalIndex(url: url, maxWords: 40, embedder: WordHashEmbedder())
+        let index = try RetrievalIndex(url: url, maxWords: 40, embedder: WordHashEmbedder(), ftsSecureDelete: ftsSecureDelete)
+        #expect(index.ftsSecureDelete == ftsSecureDelete)
         try index.sync(Self.entries)
         let marker = Data("Quillfeather".utf8)
         let stem = Data("quillfeath".utf8)
