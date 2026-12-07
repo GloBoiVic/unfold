@@ -267,6 +267,31 @@ struct RetrievalEvaluation {
         report += "- Keyword + dates without the model: Recall@5 \(BenchmarkRunTests.f(scores.recallAt5)), \(BenchmarkRunTests.ms((clock.now - start) / key.questions.count)) ms per search.\n"
         #expect(scores.recallAt5 > 0)
 
+        // With the assets present, load and use the model now (in Airplane Mode
+        // on the second run), and say what failed rather than stopping.
+        if let model, model.hasAvailableAssets {
+            report += "- Assets were already on this device, so the case of assets missing while offline can't be reproduced here.\n"
+            let loadStart = clock.now
+            do {
+                try model.load()
+                let loaded = clock.now - loadStart
+                let embedder = try #require(ContextualEmbedder(), "The model loaded but the embedder couldn't be made")
+                let passage = try #require(index.allPassages(of: journal.entries[0].id).first)
+                let text = try #require(QuoteLocator(journal.entries[0].transcript).substring(passage.range))
+                let vectorStart = clock.now
+                let vector = try embedder.vector(for: text)
+                let embedded = clock.now - vectorStart
+                let question = key.questions[0].question
+                let searchStart = clock.now
+                let reranked = try index.search(question, reranker: embedder, now: DateScopeTests.now, calendar: Self.utc)
+                report += "- Model loaded in \(BenchmarkRunTests.ms(loaded)) ms; one passage embedded in \(BenchmarkRunTests.ms(embedded)) ms (\(vector.count) dimensions); one re-ranked search in \(BenchmarkRunTests.ms(clock.now - searchStart)) ms, \(reranked.count) results.\n"
+            } catch {
+                report += "- Using the model failed after \(BenchmarkRunTests.ms(clock.now - loadStart)) ms: \(error.localizedDescription).\n"
+            }
+        } else {
+            report += "- Assets missing: search used keywords and dates only, as above.\n"
+        }
+
         // What iOS reports for the index file where the design puts it (#59).
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
