@@ -22,6 +22,7 @@ struct ExploreView: View {
     @Environment(Journal.self) private var journal
     @Environment(RecordingController.self) private var recording
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     // "transcribed" is EntryStatus.transcribed's stored value.
     @Query(filter: #Predicate<Entry> { $0.statusRaw == "transcribed" }, sort: \Entry.createdAt)
     private var transcribed: [Entry]
@@ -148,7 +149,9 @@ struct ExploreView: View {
     /// The scope chip, the count, and the periods the question moved up.
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            // Side by side, or one above the other at the largest text sizes.
+            let chips = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            chips {
                 Button {
                     choosingScope = true
                 } label: {
