@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explore: three alternatives</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<body>
+<script>
+const coffeeQuotes = `
+  ${quote({ date: "2 Jan 2024", play: "0:04", txt: "Day one. No coffee. I've quit, that's it, done." })}
+  ${quote({ date: "5 May 2024", play: "0:02", txt: "Okay, confession time. I never actually quit coffee." })}
+  ${quote({ date: "10 May 2026", play: "0:00", txt: "My one coffee a day, sitting on the harbour wall before I open up the shed." })}`;
+
+// A. One search field in an Explore tab
+const a = phone({
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">14 passages</span>`)}
+    ${lens("match")}
+    <div class="scroll">
+      <div class="answer"><div class="ah">${I.quote}From your entries</div>${coffeeQuotes}
+        ${aiNote("You said you'd quit in January 2024, then in May 2024 that you never had. In 2026 you have one coffee a day.")}
+      </div>
+      <div class="meta">All matches</div>
+      ${card({ date: "2 Mar 2024", when: "8:45", play: "0:00", txt: "Two months <mark>coffee</mark> free. Sleeping like a log. My hands have stopped doing the shaky thing." })}
+    </div>`,
+  bottom: exploreBottom("Did I ever quit coffee?"),
+});
+
+// B. Four explicit modes
+const b = phone({
+  body: `<div class="largetitle">Explore</div>
+    <div class="modes">
+      <div class="on">${I.question}Ask</div><div>${I.timeline}Trace</div><div>${I.compare}Compare</div><div>${I.link}Connect</div>
+    </div>
+    <div class="searchtop">${I.search}<span>Did I ever quit coffee?</span></div>
+    <div class="scroll">
+      <div class="answer"><div class="ah">${I.quote}From your entries</div>${coffeeQuotes}
+        ${aiNote("You said you'd quit in January 2024, then in May 2024 that you never had. In 2026 you have one coffee a day.")}
+      </div>
+      <div class="meta">Trace asks for a topic · Compare for two periods · Connect for an entry</div>
+    </div>`,
+  bottom: tabs("explore"),
+});
+
+// C. Search inside Journal (no new tab)
+const c = phone({
+  body: `<div class="largetitle">Journal</div>
+    <div class="searchtop">${I.search}<span>Did I ever quit coffee?</span></div>
+    ${scope("All time", `<span class="chip">14 passages</span>`)}
+    <div class="scroll">
+      ${askBtn()}
+      <div class="meta">Entries</div>
+      ${card({ date: "10 May 2026", when: "8:30 · 0:46", play: "0:00", txt: "My one <mark>coffee</mark> a day, sitting on the harbour wall before I open up the shed." })}
+      ${card({ date: "5 May 2024", when: "21:40 · 1:05", play: "0:02", txt: "Okay, confession time. I never actually quit <mark>coffee</mark>. I just stopped buying it at the station…" })}
+      ${card({ date: "2 Mar 2024", when: "8:45 · 0:38", play: "0:00", txt: "Two months <mark>coffee</mark> free. Sleeping like a log." })}
+    </div>`,
+  bottom: tabs("journal"),
+});
+
+// Foil: a generic chat
+const foil = phone({
+  body: `${nav(navBtn(I.back), "Ask your journal", "")}
+    <div class="scroll" style="padding-top:12px">
+      <div class="bubble me">Did I ever quit coffee?</div>
+      <div class="bubble bot">Yes! You quit coffee on January 2, 2024, and by March you were two months coffee-free and sleeping much better. That's a great achievement for your health. 🎉</div>
+      <div class="bubble me">How did I feel about it?</div>
+      <div class="bubble bot">You seemed proud and motivated. Many people find quitting caffeine improves anxiety and sleep. Would you like tips for staying caffeine-free?</div>
+    </div>`,
+  bottom: `<div class="bottom"><div class="searchfield"><span class="ph">Message</span></div></div>`,
+});
+
+board(
+  "Explore: three ways to shape it",
+  "The same fictional question in each. The real entries disagree: the speaker announced quitting coffee in January 2024, admitted in May 2024 they never had, and in 2026 enjoys one a day. A good design makes that visible in the speaker's own words; a chat answer hides it.",
+  [[
+    col(a, `<span class="tag">A · Recommended</span><br><b>One search field, in its own Explore tab.</b> Type anything; matching passages appear instantly. A question can get an answer made of your quotes, in date order, with a short AI line under them. One switch, <i>Best match / Over time</i>, covers Trace and Compare. Connect is "More like this" on any passage.`),
+    col(b, `<span class="tag">B</span><br><b>Four explicit modes.</b> Ask, Trace, Compare and Connect each get their own input and layout. Easy to explain, but you choose a mode before you know what you're looking for, and there are four screens to build, test and keep honest.`),
+    col(c, `<span class="tag">C</span><br><b>Search inside Journal, no new tab.</b> The smallest change: Journal gets a search field and an answer button above matching entries. Navigation stays as it is. Exploring competes with browsing in one list, and there's no room for an over-time view.`),
+    col(foil, `<span class="tag no">Considered, not recommended</span><br><b>A chat.</b> Illustrative, for contrast. A one-sentence answer that misses the confession (the research saw the model contradict its own quotes), plus praise and advice the brief rules out. Chat also and invites follow-ups that a 4,096-token model can't hold. This is the "generic AI" Explore has to beat.`),
+  ]]
+);
+</script>
+</body>

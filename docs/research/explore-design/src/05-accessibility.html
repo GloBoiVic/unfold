@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explore A: dark mode and accessibility</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<body>
+<script>
+const coffeeAnswer = `<div class="answer"><div class="ah">${I.quote}From your entries</div>
+  ${quote({ date: "2 Jan 2024", play: "0:04", txt: "Day one. No coffee. I've quit, that's it, done." })}
+  ${quote({ date: "5 May 2024", play: "0:02", txt: "Okay, confession time. I never actually quit coffee." })}
+  ${quote({ date: "10 May 2026", play: "0:00", txt: "My one coffee a day, sitting on the harbour wall before I open up the shed." })}
+  ${aiNote("You said you'd quit in January 2024, then in May 2024 that you never had. In 2026 you have one coffee a day.")}
+  <div class="foot">The AI read the 8 best-matching passages from all time, not your whole journal.</div></div>`;
+
+const d1 = phone({
+  dark: true,
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">14 passages</span>`)}
+    ${lens("match")}
+    <div class="scroll">${coffeeAnswer}</div>`,
+  bottom: exploreBottom("Did I ever quit coffee?"),
+});
+
+const d2 = phone({
+  dark: true,
+  body: `<div class="largetitle">Explore</div>
+    ${scope("All time", `<span class="chip">7 entries</span>`)}
+    ${lens("time")}
+    <div class="scroll">
+      <div class="year">2022</div>
+      <div class="tl">${card({ date: "19 Feb", when: "22:31", play: "0:14", txt: "I love <mark>Elsden</mark>. I'd never leave, I'd be bored rigid anywhere quieter." })}</div>
+      <div class="year">2024</div>
+      <div class="tl">${card({ date: "7 Apr", when: "23:55", play: "0:00", txt: "…I'd be bored out of my mind anywhere that wasn't <mark>Elsden</mark>. Now the city just feels loud." })}</div>
+      <div class="year">2026</div>
+      <div class="tl">${card({ date: "1 Nov", when: "19:35", play: "0:00", txt: "Had to go into <mark>Elsden</mark> for a meeting with a client. The noise, the buses, everyone walking so fast." })}</div>
+    </div>`,
+  bottom: exploreBottom("living in Elsden"),
+});
+
+const ax1 = phone({
+  ax: true,
+  body: `<div class="largetitle">Explore</div>
+    <div class="scope"><span class="chip">${I.calendar}All time${I.chev}</span></div>
+    <div class="scroll">
+      <div class="card"><div class="hd"><span class="date">2 Jan 2024</span><span class="when">9:05 · 0:40</span></div>
+        <div class="txt">Okay. Day one. No <mark>coffee</mark>. I've quit, that's it, done.</div>
+        <div style="margin-top:10px">${play("Play from 0:04")}</div></div>
+      <div class="card"><div class="hd"><span class="date">5 May 2024</span></div>
+        <div class="txt">Okay, confession time…</div></div>
+    </div>`,
+  bottom: exploreBottom("quit coffee"),
+});
+
+const ax2 = phone({
+  ax: true,
+  body: `<div class="scroll" style="padding-top:12px">
+      <div class="answer"><div class="ah">${I.quote}From your entries</div>
+        <div class="quote"><div class="qd"><b>2 Jan 2024</b></div><div class="qt">“Day one. No coffee. I've quit, that's it, done.”</div><div style="margin-top:8px">${play("Play from 0:04")}</div></div>
+        <div class="quote"><div class="qd"><b>5 May 2024</b></div><div class="qt">“Okay, confession time. I never actually quit coffee.”</div></div>
+      </div>
+    </div>`,
+  bottom: "",
+});
+
+board(
+  "A · Dark mode, Dynamic Type and VoiceOver",
+  "Built from Unfold's existing Tide colors and system text styles, so dark mode and larger text follow the iPhone's settings without a separate design.",
+  [[
+    col(d1, `<span class="tag">Dark mode: answer</span><br>The same Theme.swift tokens as the rest of the app. Quotes are the brightest text on screen; the AI line sits on the background color so it reads as secondary.`),
+    col(d2, `<span class="tag">Dark mode: over time</span><br>Highlighted words use a muted peach in dark mode so they stay readable without glowing.`),
+    col(ax1, `<span class="tag">Accessibility text size</span><br>At the largest sizes, cards stack: date, then words, then a full-width <b>Play from 0:04</b> button (at least 44 points tall). Truncation is avoided; Explore scrolls instead.`),
+    col(ax2, `<span class="tag">Large text answer · VoiceOver</span><br>Each quote is one element, read as: <i>"Your words, 2 January 2024: Day one. No coffee. I've quit, that's it, done."</i> Actions: <i>Play from 0:04, Open entry, More like this, Show over time.</i><br>The AI line is read as <i>"Written by on-device AI: …"</i>, never as your words. The missing-evidence box is read as <i>"Not in your entries: …"</i>. A new answer is announced when it arrives. Highlighted words also use weight, not color alone, in the build.`),
+  ]]
+);
+</script>
+</body>

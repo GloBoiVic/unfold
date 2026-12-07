@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explore B and C in more detail</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<body>
+<script>
+const modes = (on) => `<div class="modes">${[
+  ["Ask", I.question], ["Trace", I.timeline], ["Compare", I.compare], ["Connect", I.link],
+].map(([n, ic]) => `<div class="${n === on ? "on" : ""}">${ic}${n}</div>`).join("")}</div>`;
+
+const bTrace = phone({
+  body: `<div class="largetitle">Explore</div>${modes("Trace")}
+    <div class="searchtop">${I.search}<span>Topic: going part-time</span></div>
+    <div class="scroll">
+      ${aiNote("Your view of leaving a salaried job shifted from doubt in 2022 to a gradual plan in 2024 and a full move in 2026.", "Written by on-device AI · how this changed")}
+      <div class="year">2022</div>
+      <div class="tl">${card({ date: "9 Jan", when: "21:10", play: "0:21", txt: "…people who go freelance are a bit mad." })}</div>
+      <div class="year">2023</div>
+      <div class="tl">${card({ date: "2 Apr", when: "21:15", play: "0:03", txt: "I'm starting to wonder if I'm just not built for this." })}</div>
+    </div>`,
+  bottom: tabs("explore"),
+});
+
+const bCompare = phone({
+  body: `<div class="largetitle">Explore</div>${modes("Compare")}
+    <div class="searchtop">${I.search}<span>Topic: living in Elsden</span></div>
+    <div class="scope"><span class="chip">${I.calendar}2022${I.chev}</span><span style="color:var(--secondary)">vs</span><span class="chip">${I.calendar}2026${I.chev}</span></div>
+    <div class="scroll">
+      <div class="pair">
+        <div class="card"><div class="lbl">2022 · 2 entries</div><div class="txt">“I love Elsden. I'd never leave…”</div><div style="margin-top:8px">${play("0:14")}</div></div>
+        <div class="card"><div class="lbl">2026 · 1 entry</div><div class="txt">“I couldn't wait to get back on the train to the coast.”</div><div style="margin-top:8px">${play("0:06")}</div></div>
+      </div>
+      <div class="pair">
+        <div class="card"><div class="txt">“Dani keeps going on about the coast…”</div></div>
+        <div class="card" style="opacity:.55"><div class="txt" style="font-style:italic">No more entries in 2026</div></div>
+      </div>
+    </div>`,
+  bottom: tabs("explore"),
+});
+
+const bConnect = phone({
+  body: `<div class="largetitle">Explore</div>${modes("Connect")}
+    <div class="scroll">
+      <div class="meta">Start from an entry</div>
+      <div class="card" style="border:1.5px solid var(--halo)"><div class="hd"><span class="date">4 Oct 2026</span><span class="when">18:00</span></div>
+        <div class="txt">Used Grandad's plane on a walnut top for Rafa's mum today…</div><div class="ft"><span class="linkish">Change entry</span></div></div>
+      <div class="meta" style="margin-top:6px">Related passages</div>
+      ${card({ date: "26 Feb 2023", when: "19:50", play: "0:17", txt: "…it's Grandad's old wooden plane, the one with his initials burned into the handle." })}
+      ${card({ date: "28 Apr 2024", when: "16:20", play: "0:11", txt: "I showed him Grandad's plane and he held it like it was made of glass…" })}
+    </div>`,
+  bottom: tabs("explore"),
+});
+
+const cAnswer = phone({
+  body: `<div class="largetitle">Journal</div>
+    <div class="searchtop">${I.search}<span>Did I ever quit coffee?</span></div>
+    <div class="scroll">
+      <div class="answer"><div class="ah">${I.quote}From your entries</div>
+        ${quote({ date: "2 Jan 2024", play: "0:04", txt: "Day one. No coffee. I've quit, that's it, done." })}
+        ${quote({ date: "5 May 2024", play: "0:02", txt: "I never actually quit coffee." })}
+        ${aiNote("You said you'd quit in January 2024, then in May that you never had.")}
+      </div>
+      <div class="meta">Sunday 10 May 2026</div>
+      ${card({ date: "8:30", when: "0:46", play: "0:00", txt: "My one <mark>coffee</mark> a day, sitting on the harbour wall…" })}
+    </div>`,
+  bottom: tabs("journal"),
+});
+
+board(
+  "B and C, a closer look",
+  "For a fair comparison: what the four-mode design (B) and the search-in-Journal design (C) look like beyond the first screen.",
+  [[
+    col(bTrace, `<span class="tag">B · Trace</span><br>A dedicated topic timeline, and the natural place for an AI line about "how this changed". That line is exactly what the brief rules out (interpreting the person's life) and what the research found unreliable, so B pulls toward it. Without it, Trace is the same as A's Over time.`),
+    col(bCompare, `<span class="tag">B · Compare</span><br>Two periods, two columns. Clear on paper, but the columns are often uneven or empty in a real journal, and it needs its own pickers. A's side-by-side pair covers most uses with no new controls.`),
+    col(bConnect, `<span class="tag">B · Connect</span><br>Pick an entry, see related passages. As a mode it means leaving the entry to find its connections; in A it's a button at the end of the entry and in every passage's menu.`),
+    col(cAnswer, `<span class="tag">C · Answer in Journal</span><br>The answer sits above day-grouped entries. It works, and it's the cheapest first step. But Journal is for browsing by date; mixing in best-match results and answers makes both jobs harder, and there's no place for Over time.`),
+  ]]
+);
+</script>
+</body>
