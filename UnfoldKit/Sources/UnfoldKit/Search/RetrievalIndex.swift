@@ -182,6 +182,10 @@ nonisolated final class RetrievalIndex {
                 CREATE INDEX IF NOT EXISTS passages_by_entry ON passages(entry);
                 CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(text, tokenize = 'porter unicode61 remove_diacritics 2');
                 """)
+            // Deleted words are overwritten only with secure_delete on; refuse a SQLite that ignores it.
+            var secureDelete: Int32 = 0
+            try query("PRAGMA secure_delete") { secureDelete = sqlite3_column_int($0, 0) }
+            guard secureDelete == 1 else { throw IndexError.sqlite("secure_delete is off") }
             do {
                 try exec("INSERT INTO terms(terms, rank) VALUES('secure-delete', \(ftsSecureDelete ? 1 : 0))")
                 self.ftsSecureDelete = ftsSecureDelete

@@ -107,6 +107,35 @@ struct ExploreSearchTests {
         }
     }
 
+    @Test("Even after search has become unavailable, a deletion that can't reach the index leaves none of its words in the index's files")
+    func failedRemovalAfterRepeatedFailuresScrubsTheFiles() async throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        let (journal, _) = try Self.journal(["Rafa says Quillfeather is the best bakery on the coast."])
+        let engine = SearchEngine(location: url)
+        let search = ExploreSearch(journal: journal, engine: engine)
+
+        // Writes keep failing, as on a full disk, until search gives up.
+        await engine.setFailWrites(true)
+        search.syncAll()
+        await search.idle()
+        #expect(search.indexState == .unavailable)
+
+        // Writes work again for a while: a new transcription reaches the file.
+        await engine.setFailWrites(false)
+        let entry = try makeSavedEntry(in: journal)
+        await journal.processPending()
+        await search.idle()
+        #expect(try RetrievalSafetyTests.contains(url.deletingLastPathComponent(), "Quillfeather"))
+
+        // Then the removal fails.
+        await engine.setFailWrites(true)
+        try journal.delete(entry)
+        await search.idle()
+        for word in ["Quillfeather", "quillfeath"] {
+            #expect(try !RetrievalSafetyTests.contains(url.deletingLastPathComponent(), word), "\(word) survived the failed removal")
+        }
+    }
+
     @Test("A result the index hasn't caught up with isn't shown, and the entry is re-indexed")
     func staleResultsAreLeftOutAndHealed() async throws {
         let (journal, _) = try Self.journal([Self.allotment])

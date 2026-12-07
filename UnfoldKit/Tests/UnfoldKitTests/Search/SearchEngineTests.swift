@@ -191,8 +191,8 @@ struct SearchEngineTests {
         await #expect(throws: CancellationError.self) { try await slow.value }
         let keyword = try await Self.search(engine, "marker3")
         #expect(keyword.hits.first != nil)
-        // Thirty passages at 50 ms each would take 1.5 s.
-        #expect(Date.now.timeIntervalSince(started) < 1.0)
+        // Thirty passages at 200 ms each would take 6 s; the margin allows for a slow machine.
+        #expect(Date.now.timeIntervalSince(started) < 3.0)
     }
 
     // MARK: Highlights
@@ -217,7 +217,7 @@ nonisolated struct SlowEmbedder: PassageEmbedder {
     let identifier = "slow"
     func vector(for text: String) throws -> [Float] { try WordHashEmbedder().vector(for: text) }
     func tokenVectors(for text: String, contentOnly: Bool) throws -> [[Float]] {
-        Thread.sleep(forTimeInterval: 0.05)
+        Thread.sleep(forTimeInterval: 0.2)
         return try WordHashEmbedder().tokenVectors(for: text, contentOnly: contentOnly)
     }
 }

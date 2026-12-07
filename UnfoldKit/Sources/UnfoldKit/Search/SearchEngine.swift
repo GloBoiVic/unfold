@@ -107,6 +107,18 @@ public actor SearchEngine {
         if let location { try RetrievalIndex.removeFiles(at: location) }
     }
 
+    /// A sync stopped because `reset` replaced the index while it was paused.
+    struct IndexReplaced: Error {}
+
+    /// Makes writes fail, as a full disk would (tests).
+    private var failWrites = false
+    func setFailWrites(_ fail: Bool) { failWrites = fail }
+
+    private func writable() throws -> RetrievalIndex {
+        if failWrites { throw IndexError.sqlite("disk I/O error") }
+        return try open()
+    }
+
     // MARK: Keeping up with the journal
 
     /// Brings the index in line with every transcribed entry. Batches of
@@ -115,7 +127,7 @@ public actor SearchEngine {
     /// meanwhile is skipped). `progress` gets (done, total) entries to write.
     @discardableResult
     func sync(_ sources: [IndexSource], progress: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> SyncReport {
-        let index = try open()
+        let index = try writable()
         let entries = sources.map(\.indexable)
         var report = try index.removeEntries(notIn: Set(entries.map(\.id)))
         let work = try index.changes(in: entries)
@@ -124,8 +136,11 @@ public actor SearchEngine {
         var done = 0
         while done < work.count {
             try Task.checkCancellation()
+            // Other calls run during the pauses; if one reset the index, this
+            // connection points at deleted files and must stop writing.
+            guard self.index === index else { throw IndexReplaced() }
             let batch = Array(work[done..<min(done + Self.batchSize, work.count)])
-            report = report + (try index.update(batch))
+            report = report + (try writable().update(batch))
             done += batch.count
             await progress(done, work.count)
             await Task.yield()
@@ -137,13 +152,13 @@ public actor SearchEngine {
     /// wording is scrubbed from the file.
     @discardableResult
     func update(_ source: IndexSource) throws -> SyncReport {
-        try open().update([source.indexable])
+        try writable().update([source.indexable])
     }
 
     /// The person deleted the entry (the journal has already deleted it).
     /// Its words are scrubbed from the file and it can't come back.
     func remove(_ id: UUID) throws {
-        try open().delete(entry: id.uuidString)
+        try writable().delete(entry: id.uuidString)
     }
 
     var indexedEntryCount: Int {
