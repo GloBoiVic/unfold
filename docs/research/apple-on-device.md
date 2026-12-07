@@ -154,7 +154,7 @@ The probe split the 41 entries into 181 passages of up to 70 words and ranked en
 - **Keyword search fails on spoken numbers and different wording.** Transcripts say "fifty-three minutes" and "the ten k", not "53" or "race".
 - **Asking the model for extra search words helped keywords slightly** (mean reciprocal rank 0.24 to 0.29, 0.6 s per question). It mostly suggested generic words ("speed", "record") rather than the person's own ("ten k").
 - **Simple fusion didn't help** here: averaging rankings with keyword search diluted the contextual embedding's good results.
-- **Dates aren't a model problem.** Questions like "in April" or "last spring" should become date filters on `recordedAt` before ranking. No model capability is needed, and the model shouldn't be trusted to do date arithmetic.
+- **Dates aren't a model problem.** Questions like "in April" or "last spring" should be read by Unfold's code against `recordedAt`, with no model capability needed; the model shouldn't be trusted to do date arithmetic. #50 found they should move matches from the period up rather than filter, because a question's date is sometimes an event's date, not when it was recorded (see [retrieval.md](retrieval.md#dates-in-questions)).
 - `NLContextualEmbedding` needs model assets that iOS downloads on request (`requestAssets`). They were already on this Mac. The download is done by iOS, not by Unfold's code, but a first use in Airplane Mode would fail until they're present. The sentence embedding ships with iOS.
 
 ### Evaluation Tools (Documented)
@@ -170,7 +170,7 @@ The privacy question: if Unfold made entries searchable, could someone read them
 | | Core Spotlight index (`CSSearchableIndex`) | Index inside Unfold (SwiftData, a SQLite full-text table or stored vectors) |
 | --- | --- | --- |
 | Where the text lives | In the system's Spotlight store, managed by a system process, outside Unfold's container | In Unfold's container, next to the journal |
-| Who can see results | iOS shows indexed items in system Search (swipe down on the Home Screen) and can offer them as Siri Suggestions. That happens outside Unfold, so **Unfold's Face ID lock isn't involved**: anyone holding the unlocked iPhone could search a name and see titles and snippets | Only Unfold's own screens, behind Face ID |
+| Who can see results | iOS shows indexed items in system Search (swipe down on the Home Screen) and can offer them as Siri Suggestions. That happens outside Unfold, so **Unfold's Face ID lock isn't involved**: anyone holding the unlocked iPhone could search a name and see titles and snippets | Only Unfold's own screens, behind its lock when the lock is on |
 | Locked iPhone | A custom index can use a file protection class (`init(name:protectionClass:)`, e.g. complete protection), so its data is encrypted while the iPhone is locked. That protects a locked, stolen phone, not an unlocked phone in someone else's hands | The app's files already use iOS data protection |
 | Hiding items from system Search | We found no attribute in the iOS 27.2 SDK that keeps an indexed item searchable by the app but hidden from system Search. In-app search over the index (`CSUserQuery`, with Apple's semantic search since iOS 18) uses the same store | Not applicable |
 | Apple Intelligence | iOS 27 adds `SpotlightSearchTool`, a Foundation Models tool that searches Spotlight sources with keyword and similarity matching. Indexed text becomes reachable by system features. Whether other system features (Siri, personal context) read an app's index isn't documented clearly enough to rule out | The model sees only what Unfold puts in the prompt |
@@ -213,7 +213,7 @@ Fallbacks to design for:
 
 **#50 Private retrieval**
 
-- Build the comparison on the #49 corpus with more and harder questions, including time-bound ones ("in spring 2025") handled as date filters.
+- Build the comparison on the #49 corpus with more and harder questions, including time-bound ones ("in spring 2025") handled by Unfold's code, not the model. #50 recommends a boost rather than a filter ([retrieval.md](retrieval.md#dates-in-questions)).
 - Candidates: contextual embedding with better pooling (for example, scoring the best-matching sentences rather than averaging a whole passage), keyword search that understands spoken numbers ("fifty-three" = "53"), and a better fusion than equal-weight rank averaging. Report top-5 recall, mean reciprocal rank, index size, indexing time and per-query time.
 - Store vectors and keyword data inside the app. Plan how the index is built for existing entries, updated on new transcripts and re-transcriptions, and deleted with an entry. Any stored-data change needs a migration and independent review (`AGENTS.md`).
 - Measure indexing time and memory on the iPhone for a multi-year journal before committing.

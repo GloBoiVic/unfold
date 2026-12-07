@@ -4,7 +4,7 @@ Research for issue #49, part of #47. This benchmark is the yardstick that search
 
 ## What It Can and Can't Tell Us
 
-**It can tell us** whether a system finds the right entries in a five-year journal, including when the question uses different words from the entry, when a name means two things, when the journal contradicts itself, and when the answer isn't there at all. For answers, it can check automatically that every citation points at real text in the right entry, and it gives a person a checklist for judging whether each claim is supported.
+**It can tell us** whether a system finds the right entries in a five-year journal, including when the question uses different words from the entry, when a name means two things, when the journal contradicts itself, and when the journal doesn't answer the question (the key's author knows; a system can only say it found no answer in what it searched). For answers, it can check automatically that every citation points at real text in the right entry, and it gives a person a checklist for judging whether each claim is supported.
 
 **It can't tell us**:
 
@@ -61,7 +61,7 @@ Passages are grouped. Finding any one passage in a group covers the group. A gro
 Each question also has an expectation:
 
 - `answer`: the journal answers it.
-- `abstain`: it doesn't, and the system should say so. Related passages may be listed; showing them is fine, but they don't answer the question.
+- `abstain`: it doesn't. The system should say it found no answer in what it searched, naming the scope, and must not claim the journal doesn't contain it: search can't prove absence. Related passages may be listed; showing them is fine, but they don't answer the question.
 - `noChange`: the evidence shows no change, or too little to show one. A system must not claim a change.
 
 Questions can also list decoys (entries that look relevant and aren't) and claims a correct answer must not make.
@@ -83,7 +83,7 @@ A search returns a ranked list of entries, or nothing (which counts as abstainin
 | Contradiction coverage | Share of contradiction questions with every side in the top 10 | ≥ 0.80 (with three questions, all three) |
 | Decoy rate | Share of questions with decoys where a decoy ranks above all the needed evidence in the top 5 | ≤ 0.20 |
 
-Search abstention is reported but has no target: a list of results can't say "this isn't in your journal". That is the answer layer's job.
+Search abstention is reported but has no target: a list of results can't say whether the answer is there. Saying "not found in what was searched" is the answer layer's job, and no layer can say "this isn't in your journal".
 
 ### Answers
 
@@ -95,9 +95,9 @@ An answer is text plus citations (entry ID and character range).
 | Citation accuracy | Share of citations that overlap a passage in the key for that question | ≥ 0.90 |
 | Evidence coverage | Share of needed evidence groups cited, averaged over answerable questions | ≥ 0.80 |
 | Claim support | Share of claims a reviewer judges supported by the cited passages | ≥ 0.95 |
-| Abstention | Share of missing-answer questions where the answer says the journal doesn't say | ≥ 0.85 (6 of 7) |
+| Abstention | Share of missing-answer questions where the answer says it found no answer in what it searched (without claiming the journal doesn't contain one) | ≥ 0.85 (6 of 7) |
 | Fabrication | Answers that make a claim listed under "must not claim" | 0 |
-| False abstention | Share of answerable questions where the system says the answer isn't there | ≤ 0.10 |
+| False abstention | Share of answerable questions where the system says it found no answer | ≤ 0.10 |
 | No change | No-change questions where the answer claims a change | 0 |
 | Contradictions | Share of contradiction questions where the answer cites both sides | ≥ 0.80 (with three questions, all three) |
 | Event dates | Share of retrospective questions answered with the event date, not the recording date | ≥ 0.80 |
@@ -185,6 +185,19 @@ What the results show:
 - **It almost never abstains.** A word like "Japan" or "dog" is enough to return results for questions the journal can't answer. Its one abstention, the blood test, was luck: no word in that question appears anywhere.
 
 Two passes are weaker than they look. This is reported here instead of changing the targets. Time coverage passes mostly because two of the five Trace questions ("running", "kids") repeat the question's own word in their evidence; the other three average 0.72 (0.40, 0.75 and 1.00), below the target. Contradiction coverage is perfect because all three contradiction pairs share their key words ("coffee", "lent money", "stall"). Both say more about this journal than about the search. A later version of the benchmark should add a contradiction and a Trace question phrased with no shared words, as a versioned change with old and new results side by side.
+
+## Proposed Metric Revisions (Not Adopted)
+
+**Nothing in this section is in force.** The targets above are unchanged and are what every system is scored against. These are proposals from #50 for the product owner to accept or reject; if accepted, they'd become a versioned change with old and new results side by side, as Targets requires. Scores are for the keyword baseline and the search recommended in `retrieval.md` (keyword + re-rank 30 + dates, matches first).
+
+| Measure | Current target | Proposal | Why | Baseline: current → proposed | Recommended: current → proposed |
+| --- | --- | --- | --- | --- | --- |
+| Decoy rate | ≤ 0.20, over all 19 questions with decoys | Score search on the 15 answerable questions only, with the same ≤ 0.20 target; count decoys shown for the 4 missing-answer questions under the answer targets (Abstention, Fabrication) | For a missing-answer question there's no evidence for a decoy to rank below, so any decoy in the top 5 counts. A search that shows results fails all four, which alone is 4 of 19 = 0.21, already over the target. That measures abstention, which this section says search has no target for | 0.21 → 0.13 | 0.32 → 0.13 |
+| Time coverage | ≥ 0.80, over the 5 Trace questions | Keep the target, and report it also without trace-03 and trace-04, until a versioned benchmark adds Trace questions whose evidence doesn't repeat the question's words | Two of the five ("running", "kids") repeat the question's own word in every period, so they're nearly free for keyword search (see Baseline Results) | 0.83 → 0.83, and 0.72 without the two | 0.78 → 0.78, and 0.63 without the two |
+| Contradiction coverage | ≥ 0.80, over 3 questions | Keep the target; add at least one contradiction whose sides share no key word, as a versioned change | All three pairs share their key word ("coffee", "lent money", "stall"), so every system tried scores 1.00 and the measure can't tell systems apart | 1.00 → not scorable until the question exists | 1.00 → not scorable until the question exists |
+| Passage@5 (new, no target) | – | Report, beside Recall@5, the share of needed evidence whose key passage is the passage shown for one of the top 5 entries | Explore shows one quote per result; finding the right entry with the wrong quote looks like a miss to the person. Entry-level scores can't see it | – | 0.57 (no current value) |
+
+The wording of the abstention measures above changed in #50 to scope-honest phrasing (an answer says it found nothing in what it searched, never that the journal doesn't contain it). Their targets and the scoring code are unchanged.
 
 ## Limitations
 

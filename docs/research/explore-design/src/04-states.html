@@ -35,8 +35,8 @@ const s3 = phone({
     ${scope("2023")}
     <div class="empty" style="padding-top:40px">
       <div class="big">${I.search}</div>
-      <h3>No entries match "boat doors" in 2023</h3>
-      <p>Check the spelling, or search all time.</p>
+      <h3>No matches for "boat doors" in 2023</h3>
+      <p>You may have said it in other words. Check the spelling, or search all time.</p>
       <div class="btnrow" style="justify-content:center"><span class="bbtn">Search All Time</span></div>
       <p style="font-size:14px;margin-top:22px">Matching exact words only: iOS hasn't finished downloading its language files for searching by meaning.</p>
     </div>`,
@@ -65,7 +65,7 @@ const s5 = phone({
     ${scope("All time", `<span class="chip">5 passages</span>`)}
     <div class="scroll">
       <div class="answer"><div class="ah">${I.quote}From your entries</div>
-        <div class="missing">${I.question}<div><b>No entry says you ran a marathon.</b><br><span style="color:var(--secondary);font-size:14px">On-device AI read the 5 closest passages and none answers this. They're below.</span></div></div>
+        <div class="missing">${I.question}<div><b>Not found in the 5 passages searched (all time).</b><br><span style="color:var(--secondary);font-size:14px">On-device AI read the 5 closest passages and none says you ran a marathon. Your journal may still mention it in other words. The passages are below.</span></div></div>
       </div>
       <div class="meta">Closest matches</div>
       ${card({ date: "10 Nov 2024", when: "15:40 · 1:15", play: "0:00", txt: "Rafa did his half <mark>marathon</mark> this morning!… Still no interest in doing one myself, before anyone asks." })}
@@ -120,11 +120,11 @@ board(
     [
       col(s1, `<span class="tag">Empty</span><br>A calm start with no suggested topics (the brief rules out prompts). It states the privacy promise. <b>Owner decision:</b> keep no search history (recommended) or remember recent searches.`),
       col(s2, `<span class="tag">Preparing search</span><br>The first time, Unfold builds its private search index. Exact-word results work straight away. Indexing runs only while the app is open; no new background work.`),
-      col(s3, `<span class="tag">No results</span><br>Says what was searched and where, and offers the one useful fix. If iOS hasn't downloaded its language files yet (first use offline), it says search is matching exact words only.`),
+      col(s3, `<span class="tag">No results</span><br>Says what was searched and where, that you may have used other words, and offers the one useful fix. If iOS hasn't downloaded its language files yet (first use offline), it says search is matching exact words only.`),
       col(s4, `<span class="tag">Loading an answer</span><br>The matches are already on screen while the AI reads them (about 2 to 5 seconds on the Mac; the iPhone is unmeasured). <b>Stop</b> cancels it. VoiceOver announces when the answer arrives.`),
     ],
     [
-      col(s5, `<span class="tag">Not found</span><br>When no checked quote answers the question, Unfold says so and shows no quotes. The second entry contains an instruction aimed at AI; it's treated as words in a journal, nothing more. (This exact case is in the test journal.)`),
+      col(s5, `<span class="tag">Not found</span><br>When no checked quote answers the question, Unfold says it wasn't found in the passages it searched (never that it isn't in your journal) and shows no quotes. The second entry contains an instruction aimed at AI; it's treated as words in a journal, nothing more. (This exact case is in the test journal.)`),
       col(s6, `<span class="tag">Refusal or failure</span><br>The research saw Apple's model refuse a grief passage. The answer card says so without blame, and the matching entries stay. <b>Try Again</b> is manual, never automatic. Any other model error shows the same card with different words.`),
       col(s7, `<span class="tag">Model unavailable</span><br>Apple Intelligence off, an unsupported iPhone, or the model still downloading: the answer button is replaced by one explanation. Everything that doesn't need the model keeps working.`),
       col(s8, `<span class="tag">Locked</span><br>Explore sits behind the same Face ID lock as the rest of Unfold, and the lock covers it in the app switcher. The search index stays inside Unfold, never in Spotlight, so nothing is searchable from the Home Screen.`),
