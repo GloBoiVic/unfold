@@ -271,7 +271,9 @@ struct EvidenceAnswerEvaluation {
     static func seconds(_ value: Double) -> String { String(format: "%.2f s", value) }
 
     /// Resident memory of Apple's on-device inference process, which iOS charges to the system, not the app.
+    /// Mac only: an iPhone app can't list other processes, so on iOS this is nil.
     static func inferenceServiceMB() -> Int? {
+        #if os(macOS)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-axo", "rss=,comm="]
@@ -284,5 +286,8 @@ struct EvidenceAnswerEvaluation {
             .filter { $0.contains("InferenceProvider") }
             .compactMap { Int($0.trimmingCharacters(in: .whitespaces).split(separator: " ").first ?? "") }
         return kilobytes.isEmpty ? nil : kilobytes.reduce(0, +) / 1024
+        #else
+        return nil
+        #endif
     }
 }

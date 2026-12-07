@@ -2,20 +2,37 @@
 
 One session on the owner's iPhone measures what the Mac couldn't for the on-device research (#48, [apple-on-device.md](apple-on-device.md)) and the retrieval prototype (#50, [retrieval.md](retrieval.md)). It uses fictional data only. Nothing in this PR has been run on a phone.
 
+## The First Attempt (6 December 2026)
+
+The owner tried the first version of this session, which ran UnfoldKit's package tests directly. Signing with `-allowProvisioningUpdates` worked, but `xcodebuild test-without-building` stopped before installing anything: "Tool-hosted testing is unavailable on device destinations. Select a host application for the test target, or use a simulator destination instead." Xcode runs package tests on a Mac or a simulator without an app, but on a physical iPhone tests have to run inside an app. Nothing was installed. That build also produced two `.xctestrun` files (`arm64` and `undefined_arch`), so a `*.xctestrun` pattern matched both.
+
+## How the Tests Run on the iPhone
+
+`ValidationHost/` is a separate, empty app that only hosts the tests. It isn't part of Unfold:
+
+- Its own Xcode project, `ValidationHost/ValidationHost.xcodeproj`, written by hand. `Unfold.xcodeproj`, its targets, schemes, Info.plist, entitlements and signing are unchanged.
+- The app `ValidationHost` (`io.github.globoivic.validationhost`) shows one line of text and does nothing else: no capabilities, permissions, entitlements, network code or dependencies. No team ID is committed.
+- The test target `ValidationHostTests` (`io.github.globoivic.validationhost.tests`) is hosted by that app. It compiles UnfoldKit's existing test sources in place (`UnfoldKit/Tests/UnfoldKitTests`, through a synchronized folder) and copies the existing fixtures into its bundle, so nothing is duplicated. It links UnfoldKit from the same local package. Its Swift module is named `UnfoldKitTests`, like the package's test target, and one small file (`ValidationHost/Tests/BundleModule.swift`) supplies the `Bundle.module` that SwiftPM generates for the package, pointing at the test bundle's fixtures.
+- On the iPhone, the test bundle is inside the host app, so the only thing installed is the host app.
+- Every UnfoldKit test file has to build for iOS, since the host target compiles all of them. Mac-only code (the Mac's `say` command, listing processes) is behind `#if os(macOS)`. `preflight` catches anything new that breaks this.
+
+**Checked on the shared "Unfold iPhone" simulator (iOS 27.0), not on a device:** the hosted tests built and ran there. `firstUse()`, the probe's model section and the retrieval safety and index tests all passed (29 tests), with `TEST_RUNNER_` variables reaching them. Both reports came back as attachments, and `collect` copied exactly those two and refused when given a word that appears in a report. A build for a generic iPhone without signing produced one `.xctestrun` (`-arm64`), and `check` passed it. The host app was then removed from the simulator. On the simulator the embedding assets reported as missing, so the model wasn't loaded there.
+
+
 ## What Needs the Owner First
 
 The session can't start until the owner decides two things. Nothing in this PR does either.
 
-1. **Signing the test runner.** Running tests on a physical iPhone needs code signing with the owner's Apple developer team. Xcode's automatic signing would register an App ID for the test runner on the owner's developer account (the UnfoldKit tests build as `unfoldkit.UnfoldKitTests`, not Unfold's `io.github.globoivic.unfold`) and create a development provisioning profile. That is a signing change, so it needs the owner's approval (`AGENTS.md`). No project file, team ID or profile is committed here; the team is passed on the command line only for the session.
-2. **Installing the test runner, twice.** Each test run (`xcodebuild test-without-building`) installs a separate test-runner app on the iPhone, so the two runs below are two installs. The runner has its own identifier and its own sandbox, so it can't read Unfold's journal, and Unfold is never installed, replaced or opened. The owner's request has to cover both runs, or the owner asks again before Run 2.
+1. **Signing the host app and its tests.** Xcode's automatic signing, with the owner's team, registers a new App ID for the host app (`io.github.globoivic.validationhost`), may register one for the test bundle (`io.github.globoivic.validationhost.tests`), and creates development provisioning profiles for them on the owner's developer account. That is a signing change, so it needs the owner's approval (`AGENTS.md`). The team is passed on the command line only for the session; nothing about signing is committed. (The first attempt's signing may already have registered an App ID for the package's test runner; see [Afterwards](#afterwards).)
+2. **Installing the host app, twice.** Each test run (`xcodebuild test-without-building`) installs the host app, with the tests inside it, so the two runs below are two installs. It has its own identifier and its own sandbox, so it can't read Unfold's journal, and Unfold is never installed, replaced or opened. The owner's request has to cover both runs, or the owner asks again before Run 2.
 
 Only the agent session the owner is talking to may run the signing and install steps (4, 7 and 9), and only after the owner asks in that session. A subagent or delegated task never runs them (`AGENTS.md`).
 
-**Recommendation:** approve both for one session, then remove the runner and its files (see [Afterwards](#afterwards)). The alternative, a throwaway test app with its own bundle ID inside the Xcode project, is more work and needs the same signing approval.
+**Recommendation:** approve both for one session, then uninstall the host app and remove its files (see [Afterwards](#afterwards)).
 
 ## What Runs
 
-The opt-in research tests in `UnfoldKit`, run by Xcode's test runner on the iPhone:
+The opt-in research tests in `UnfoldKit`, hosted by `ValidationHost` on the iPhone:
 
 | Test | Opt-in variable | Covers |
 | --- | --- | --- |
@@ -46,7 +63,7 @@ iOS reports the battery level in coarse steps (often 5%), so the drain over one 
 2. *Index build for a five-year journal:* `scale` reports build time, file size and peak memory.
 3. *Memory while searching with the model loaded:* `scale` reports the model's memory and the peak footprint.
 4. *Airplane Mode first use:* `firstUse` reports whether the assets are on the phone and the keyword fallback's Recall@5 and speed. When the assets are present, it loads the model, embeds one passage and runs one re-ranked search, with timings, and reports any error instead of stopping. In Airplane Mode (Run 2) that shows whether the model works offline. If the assets are already on the phone, the case of assets missing while offline can't be reproduced, and the report says so.
-5. *Protection class and backup exclusion in Caches:* `firstUse` creates an index in the runner's own Caches folder and reports its file protection and backup flag. The runner's file protection may differ from Unfold's, so this shows what iOS does by default, not what Unfold will set.
+5. *Protection class and backup exclusion in Caches:* `firstUse` creates an index in the host app's own Caches folder and reports its file protection and backup flag. The host app's file protection may differ from Unfold's, so this shows what iOS does by default, not what Unfold will set.
 6. *The scrub on iOS's SQLite:* the Mac's checks ran on SQLite 3.54. `RetrievalSafetyTests` and `RetrievalIndexTests` run unchanged on the phone: they delete and re-transcribe entries, stop at each point a crash could, and check the index files byte for byte for the old words, with FTS5's `secure-delete` on and off. `firstUse` reports iOS's SQLite version and whether `secure-delete` is available.
 7. *Real speech:* not part of this session. It needs Unfold itself and fictional recordings, and the owner's agreement.
 
@@ -55,7 +72,7 @@ iOS reports the battery level in coarse steps (often 5%), so the drain over one 
 On the Mac:
 
 - Xcode and iOS versions as in `README.md`; Xcode signed in to the owner's developer account.
-- The branch with this PR checked out, and `./scripts/iphone-validation.sh preflight` passing. It builds the tests for a generic iPhone in its own folder, without signing or installing, and refuses if any built file mentions Unfold's identifier.
+- The branch with this PR checked out, and `./scripts/iphone-validation.sh preflight` passing. It builds the host app and its tests for a generic iPhone in its own folder, without signing or installing. It refuses unless the only app and test bundle are the host's, with the identifiers above, and nothing built mentions Unfold's identifier.
 - The Mac and the iPhone on the same Wi-Fi network, for Run 1.
 
 On the iPhone:
@@ -71,58 +88,59 @@ The owner does the phone steps. Commands run from the repository's top folder.
 
 1. Plug the iPhone into the Mac with a cable, unlock it and tap Trust if asked.
 2. Check the wireless connection: once paired, current Xcode connects to an iPhone on the same Wi-Fi without the cable. Open Window → Devices and Simulators, unplug the cable, and confirm the iPhone is still listed as connected (with a network icon). If it isn't, Run 1 uses the cable and battery drain isn't measured (see #48 item 6 above).
-3. Find the identifier and name `xcodebuild` uses: `(cd UnfoldKit && xcodebuild -showdestinations -scheme UnfoldKit)`. In the line for the iPhone, `id:` is `UDID` below and `name:` is `NAME`.
+3. Find the identifier and name `xcodebuild` uses: `xcodebuild -showdestinations -project ValidationHost/ValidationHost.xcodeproj -scheme ValidationHost`. In the line for the iPhone, `id:` is `UDID` below and `name:` is `NAME`.
 4. Build for the phone, signed with the owner's team (approval 1):
 
    ```sh
-   (cd UnfoldKit && xcodebuild build-for-testing -scheme UnfoldKit \
+   xcodebuild build-for-testing \
+     -project ValidationHost/ValidationHost.xcodeproj -scheme ValidationHost \
      -destination "platform=iOS,id=$UDID" \
      -derivedDataPath /tmp/unfold-validation-dd \
-     DEVELOPMENT_TEAM=<owner's team ID> -allowProvisioningUpdates)
+     DEVELOPMENT_TEAM=<owner's team ID> -allowProvisioningUpdates
    ```
 
-5. Check what was built: `./scripts/iphone-validation.sh check /tmp/unfold-validation-dd`. It refuses if the `.xctestrun` or any product mentions `io.github.globoivic.unfold`. Don't continue if it refuses.
+5. Check what was built: `./scripts/iphone-validation.sh check /tmp/unfold-validation-dd`. It refuses if any product or `.xctestrun` mentions `io.github.globoivic.unfold`, if any app or test bundle isn't the host's with its expected identifier, or if an `.xctestrun` hosts the tests anywhere else. It lists the `.xctestrun` files. Don't continue if it refuses. Set `XCTESTRUN` to the one ending in `-arm64.xctestrun`; with Xcode 27.2 that is `/tmp/unfold-validation-dd/Build/Products/ValidationHost_iphoneos27.2-arm64.xctestrun` (the SDK version in the name follows Xcode). The generic build on the Mac produced only that one; if an `undefined_arch` file also appears, don't use it.
 6. Note the battery level and whether the phone feels warm. Close other apps. Keep the phone unlocked with the screen on: Settings → Display & Brightness → Auto-Lock → Never, for the session only.
-7. **Run 1, wireless, network on** (first install; approval 2). The probe alone takes about 10 minutes on the Mac; allow up to an hour on the phone:
+7. **Run 1, wireless, network on** (first install of the host app; approval 2). The probe alone takes about 10 minutes on the Mac; allow up to an hour on the phone:
 
    ```sh
    TEST_RUNNER_UNFOLD_CAPABILITY_PROBE=1 \
    TEST_RUNNER_UNFOLD_RETRIEVAL_EVAL=1 \
    TEST_RUNNER_UNFOLD_RETRIEVAL_SCALE=1 \
    xcodebuild test-without-building \
-     -xctestrun /tmp/unfold-validation-dd/Build/Products/*.xctestrun \
+     -xctestrun "$XCTESTRUN" \
      -destination "platform=iOS,id=$UDID" \
-     -only-testing:UnfoldKitTests/OnDeviceCapabilityProbe \
-     -only-testing:UnfoldKitTests/RetrievalEvaluation \
-     -only-testing:UnfoldKitTests/RetrievalSafetyTests \
-     -only-testing:UnfoldKitTests/RetrievalIndexTests \
+     -only-testing:ValidationHostTests/OnDeviceCapabilityProbe \
+     -only-testing:ValidationHostTests/RetrievalEvaluation \
+     -only-testing:ValidationHostTests/RetrievalSafetyTests \
+     -only-testing:ValidationHostTests/RetrievalIndexTests \
      -resultBundlePath /tmp/unfold-validation-online.xcresult
    ```
 
-   `xcodebuild` passes every `TEST_RUNNER_` variable to the tests without the prefix. That forwarding, and these `-only-testing` names with `firstUse()` below, were checked on the Mac with this Xcode (`-enumerate-tests`, and a run of `firstUse()`). If a filter selects nothing on the phone, drop the filter lines in this run only: the other tests are fast, and the research tests run only when their variable is set.
+   `xcodebuild` passes every `TEST_RUNNER_` variable to the tests without the prefix. That forwarding and these `-only-testing` names, with `firstUse()` below, were checked by running the hosted tests on the shared simulator. If a filter selects nothing on the phone, drop the filter lines in this run only: the other tests are fast, and the research tests run only when their variable is set.
 
    Then save the reports: `./scripts/iphone-validation.sh collect /tmp/unfold-validation-online.xcresult online "$UDID" "$NAME"`.
 8. Note the battery level again and how warm the phone felt during Run 1 (cool, warm, hot), and whether iOS showed a temperature warning.
-9. **Run 2, Airplane Mode** (second install; covered by the owner's request, or ask again now). Plug the cable back in, since the wireless connection stops in Airplane Mode. Turn on Airplane Mode in Control Center and check Wi-Fi is off too. Run only the first-use check and the probe's model section:
+9. **Run 2, Airplane Mode** (second install of the host app; covered by the owner's request, or ask again now). Plug the cable back in, since the wireless connection stops in Airplane Mode. Turn on Airplane Mode in Control Center and check Wi-Fi is off too. Run only the first-use check and the probe's model section:
 
    ```sh
    TEST_RUNNER_UNFOLD_CAPABILITY_PROBE=1 TEST_RUNNER_UNFOLD_PROBE_ONLY=model \
    TEST_RUNNER_UNFOLD_RETRIEVAL_EVAL=1 \
    xcodebuild test-without-building \
-     -xctestrun /tmp/unfold-validation-dd/Build/Products/*.xctestrun \
+     -xctestrun "$XCTESTRUN" \
      -destination "platform=iOS,id=$UDID" \
-     -only-testing:UnfoldKitTests/OnDeviceCapabilityProbe \
-     -only-testing:'UnfoldKitTests/RetrievalEvaluation/firstUse()' \
+     -only-testing:ValidationHostTests/OnDeviceCapabilityProbe \
+     -only-testing:'ValidationHostTests/RetrievalEvaluation/firstUse()' \
      -resultBundlePath /tmp/unfold-validation-airplane.xcresult
    ```
 
-   Don't drop the filters in this run: without them, `TEST_RUNNER_UNFOLD_RETRIEVAL_EVAL=1` runs the whole retrieval evaluation offline, benchmark included. If `firstUse()` isn't found, list the names with `xcodebuild test-without-building -xctestrun … -destination … -enumerate-tests` and use the one shown.
+   Don't drop the filters in this run: without them, `TEST_RUNNER_UNFOLD_RETRIEVAL_EVAL=1` runs the whole retrieval evaluation offline, benchmark included. If `firstUse()` isn't found, list the names with `xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination … -enumerate-tests` and use the one shown.
 
    Then `./scripts/iphone-validation.sh collect /tmp/unfold-validation-airplane.xcresult airplane "$UDID" "$NAME"`. Turn Airplane Mode off.
 10. Write the observations from steps 6 and 8 into `docs/research/iphone-validation/notes.md`: battery levels, warmth, warnings, and whether Run 1 used the wireless connection. No device names or identifiers.
 11. Put Auto-Lock back, then clean up ([Afterwards](#afterwards)).
 
-If a run fails because Xcode can't reach the phone, unlock it and repeat the same command. If Apple Intelligence isn't ready, the probe fails at its first check and the retrieval tests still run.
+If a run fails because Xcode can't reach the phone, or iOS asks to trust the developer, unlock it (Settings → General → VPN & Device Management, if asked) and repeat the same command. If Apple Intelligence isn't ready, the probe fails at its first check and the retrieval tests still run.
 
 ## Results
 
@@ -137,14 +155,14 @@ Read the reports before committing: they should hold fictional data and measurem
 
 ## Afterwards
 
-Remove the test runner. List what's installed and find the runner by name (it contains `UnfoldKitTests` or `xctest`):
+Uninstall the host app by its exact identifier. The tests are inside it, so nothing else was installed:
 
 ```sh
-xcrun devicectl device info apps --device "$UDID"
-xcrun devicectl device uninstall app --device "$UDID" <runner's bundle identifier>
+xcrun devicectl device uninstall app --device "$UDID" io.github.globoivic.validationhost
+xcrun devicectl device info apps --device "$UDID"   # check it's gone and Unfold is still there
 ```
 
-Never uninstall `io.github.globoivic.unfold`: that is Unfold, and removing it deletes the journal. The runner's exact identifier isn't known until it's signed, so read it from the list rather than guessing.
+Never uninstall `io.github.globoivic.unfold`: that is Unfold, and removing it deletes the journal.
 
 Then remove the build and the raw results from the Mac:
 
@@ -152,11 +170,12 @@ Then remove the build and the raw results from the Mac:
 rm -rf /tmp/unfold-validation-dd /tmp/unfold-preflight-dd /tmp/unfold-validation-*.xcresult /tmp/unfold-validation-collect.*
 ```
 
-The signing step registered an App ID for the runner and a development provisioning profile on the owner's developer account. They do nothing on their own; the owner can delete both on the Apple Developer website (Certificates, Identifiers & Profiles) or leave them.
+The signing step registered an App ID for `io.github.globoivic.validationhost`, possibly one for `io.github.globoivic.validationhost.tests`, and development provisioning profiles on the owner's developer account. The first attempt's signing may also have registered one for the package's test runner. They do nothing on their own; the owner can delete them on the Apple Developer website (Certificates, Identifiers & Profiles) or leave them.
 
 ## What This PR Changes
 
+- `ValidationHost/`: the host app and its test target (above).
 - `scripts/iphone-validation.sh`: `preflight`, `check` and `collect`. It never signs, installs or talks to a phone.
 - The research tests attach their reports to the test results and record the device's conditions. `firstUse` is new.
 - `SpeechIntegrationTests` is built only for the Mac, because it calls the Mac's `say` command; that's what let the tests build for iOS.
-- No changes to the app, its data, permissions, entitlements, backups or the Xcode project.
+- No changes to Unfold: its app, data, permissions, entitlements, backups, `Unfold.xcodeproj` and schemes are untouched.
