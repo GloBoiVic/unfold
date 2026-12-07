@@ -47,7 +47,7 @@ All test data is fictional. Checks that need Apple's speech or language models, 
 ## Layout
 
 - `Unfold/` – the iPhone app: SwiftUI screens, recorder, player
-- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries), tested on the Mac
+- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries, search), tested on the Mac
 - `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback, and the types it shares with the app
 - `ValidationHost/` – an empty app, separate from Unfold, that only hosts UnfoldKit's research tests on a physical iPhone (`docs/research/iphone-validation.md`)
 - `scripts/` – `test.sh`, the privacy check `check-privacy.sh`, and `iphone-validation.sh`

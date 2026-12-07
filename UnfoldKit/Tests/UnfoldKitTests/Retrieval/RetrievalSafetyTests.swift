@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UnfoldKit
 
-/// What the retrieval prototype promises when things go wrong (issue #50):
+/// What the search index promises when things go wrong (issue #50, #66):
 /// an interrupted deletion or re-transcription never leaves recoverable old
 /// text after the next sync, a deleted entry never comes back, and nothing
 /// built on a passage can show words that are no longer in the transcript.

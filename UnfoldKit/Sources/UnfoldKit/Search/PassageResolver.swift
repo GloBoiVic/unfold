@@ -1,14 +1,11 @@
 import CryptoKit
 import Foundation
-@testable import UnfoldKit
-
-// Research prototype for issue #50. Not used by the app.
 
 /// Fingerprints of what a passage was cut from. A passage or quote remembers
 /// them, so it can tell later whether the transcript or its timings changed.
 /// A fingerprint isn't encryption: someone holding one could test guesses of
 /// a short quote against it, so stored fingerprints get the journal's protection.
-enum Fingerprint {
+nonisolated enum Fingerprint {
     static func text(_ transcript: String) -> String { hash(Data(transcript.utf8)) }
 
     /// The quoted words, so a citation can check them without keeping them.
@@ -28,7 +25,7 @@ enum Fingerprint {
 /// A quote built on a passage, as #51 or #52 would keep it: where it is and
 /// a fingerprint of what it said when it was made. It holds no words; the
 /// resolver reads them from the transcript.
-struct Citation: Hashable, Sendable {
+nonisolated struct Citation: Hashable, Sendable {
     let entry: String
     let range: QuoteRange
     let quoteFingerprint: String
@@ -56,7 +53,7 @@ struct Citation: Hashable, Sendable {
     }
 }
 
-enum Resolution: Equatable, Sendable {
+nonisolated enum Resolution: Equatable, Sendable {
     /// Still exactly the person's words: safe to show and play. `context` is
     /// the text with a sentence either side, for showing it in place.
     case current(text: String, context: String, range: QuoteRange, audioStart: TimeInterval?, audioEnd: TimeInterval?)
@@ -66,7 +63,7 @@ enum Resolution: Equatable, Sendable {
     case missing
 }
 
-enum StaleReason: Equatable, Sendable {
+nonisolated enum StaleReason: Equatable, Sendable {
     /// The transcript's words changed (re-transcription).
     case retranscribed
     /// The words are the same but their timings changed, so the audio times are wrong.
@@ -80,7 +77,7 @@ enum StaleReason: Equatable, Sendable {
 /// citations carry ranges and fingerprints, never text of their own; the
 /// words, and the context around them, come only from `.current`, so
 /// nothing downstream can show a quote that no longer matches the transcript.
-enum PassageResolver {
+nonisolated enum PassageResolver {
     static func resolve(_ passage: IndexedPassage, in entry: IndexableEntry?) -> Resolution {
         guard IndexedPassage.id(entry: passage.entry, range: passage.range) == passage.id else { return .missing }
         return resolve(entry: passage.entry, range: passage.range, context: passage.context, quoteFingerprint: nil, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint, in: entry)

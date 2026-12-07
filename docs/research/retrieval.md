@@ -234,12 +234,14 @@ One combined session with #48's open items, on the owner's iPhone, with fictiona
 
 - **Hardware:** MacBook Pro (Mac16,8, M4 Pro, 24 GB), macOS 27.2, Xcode 27.2. `NLContextualEmbedding` English model, revision 1, 512 dimensions, 256-token limit, assets already installed. SQLite 3.54 with FTS5.
 - **Data:** the #49 benchmark (116 entries, 43 questions, versions 1 and 1), and a five-year synthetic journal of 3,650 entries of about 250 words, remixed from the benchmark's own sentences with a fixed seed (fictional, used only for size and speed).
-- **Code** (test target only, not used by the app), in `UnfoldKit/Tests/UnfoldKitTests/Retrieval/`:
+- **Code.** The engine was written in the test target for this research and moved into the app's package for Explore search (#66), unchanged in behavior; the harness and tests now use that copy. In `UnfoldKit/Sources/UnfoldKit/Search/`:
   - `Passages.swift`: passage splitting.
   - `RetrievalIndex.swift`: the SQLite index, sync, deletion and search.
   - `Embedding.swift`: the contextual embedding and late interaction.
   - `DateScope.swift`: reading periods from a question.
   - `PassageResolver.swift`: fingerprints, citations and the check against the current transcript.
+
+  In `UnfoldKit/Tests/UnfoldKitTests/Retrieval/`:
   - `RetrievalIndexTests.swift`, `RetrievalSafetyTests.swift` and `DateScopeTests.swift`: lifecycle, interruption, stale-reference and date tests. They run with every `./scripts/test.sh`, using a fake embedder.
   - `RetrievalEvaluation.swift`: the opt-in measurement harness.
 - **Raw output** of the final run: [retrieval-eval-output.md](retrieval-eval-output.md). Relevance scores are deterministic; times varied by up to 25% between runs, memory by a few MB.

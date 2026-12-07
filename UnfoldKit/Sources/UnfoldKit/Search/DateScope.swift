@@ -1,7 +1,5 @@
 import Foundation
 
-// Research prototype for issue #50. Not used by the app.
-
 /// Periods a question names, read without any model: "in 2022", "spring 2023",
 /// "between March and June 2023", "since 2024", "last summer", "two years ago",
 /// "in May". Search moves entries recorded in those periods up and says so;
@@ -13,8 +11,8 @@ import Foundation
 /// "a couple of years ago"), seasons without a year or "this"/"last"
 /// ("in the summer", which is often generic), and periods defined by events
 /// ("the year Nan died"). A specific day is widened to its month.
-enum DateScope {
-    enum Kind: String, Sendable {
+nonisolated public enum DateScope {
+    public enum Kind: String, Sendable {
         /// Names a calendar period: "spring 2023", "2022 to 2024".
         case explicit
         /// Counts from today: "last summer", "two years ago".
@@ -23,14 +21,14 @@ enum DateScope {
         case inferred
     }
 
-    struct Period: Equatable, Sendable {
-        let interval: DateInterval
+    public struct Period: Equatable, Sendable {
+        public let interval: DateInterval
         /// The words it was read from, to show the person what was understood.
-        let phrase: String
-        let kind: Kind
+        public let phrase: String
+        public let kind: Kind
     }
 
-    static func periods(in text: String, now: Date, calendar: Calendar) -> [Period] {
+    public static func periods(in text: String, now: Date, calendar: Calendar) -> [Period] {
         let lower = text.lowercased()
         var taken: [Range<String.Index>] = []
         var found: [(Range<String.Index>, Period)] = []
@@ -97,7 +95,7 @@ enum DateScope {
     }
 
     /// Calendar arithmetic for the parser.
-    private struct Parts {
+    private nonisolated struct Parts {
         let calendar: Calendar
         let now: Date
 

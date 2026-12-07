@@ -24,6 +24,12 @@ public final class Journal {
     /// Hooks for the app to keep running briefly in the background while work is in progress.
     public var onProcessingStarted: (() -> Void)?
     public var onProcessingFinished: (() -> Void)?
+    /// Hooks for derived data such as the search index, called after the
+    /// journal's own change is saved. The journal never waits for them.
+    /// A transcript was saved (transcription or re-transcription).
+    public var onTranscriptSaved: ((UUID) -> Void)?
+    /// An entry was deleted, with its audio.
+    public var onEntryDeleted: ((UUID) -> Void)?
 
     public init(container: ModelContainer, audio: AudioStore, transcriber: any Transcribing, summarizer: any Summarizing) {
         self.container = container
@@ -59,9 +65,11 @@ public final class Journal {
 
     /// Removes an entry and its audio.
     public func delete(_ entry: Entry) throws {
+        let id = entry.id
         audio.delete(entry.audioFileName)
         context.delete(entry)
         try context.save()
+        onEntryDeleted?(id)
     }
 
     /// Manual retry after automatic attempts ran out.
@@ -216,6 +224,7 @@ public final class Journal {
             entry.status = .failed
         }
         try? context.save()
+        if entry.status == .transcribed { onTranscriptSaved?(entry.id) }
     }
 
     /// The entry stays transcribed throughout, so its current text stays
@@ -236,8 +245,11 @@ public final class Journal {
             entry.retranscriptionAttempts += 1
             entry.retranscriptionFailureReason = error.localizedDescription
             entry.retranscription = .failed
+            try? context.save()
+            return
         }
         try? context.save()
+        onTranscriptSaved?(entry.id)
     }
 
     /// Summarizes one entry. Returns false when summaries should stop for this

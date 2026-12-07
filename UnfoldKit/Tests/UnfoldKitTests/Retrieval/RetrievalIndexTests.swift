@@ -3,7 +3,7 @@ import SwiftData
 import Testing
 @testable import UnfoldKit
 
-/// The retrieval prototype's promises (issue #50): passages keep the person's
+/// The search index's promises (issue #50; Explore search's engine since #66): passages keep the person's
 /// words and point back at the transcript and audio, the index follows
 /// re-transcription and deletion, can be rebuilt, and a broken index never
 /// touches recording. Uses a fake embedder, so it runs anywhere in milliseconds.
@@ -277,14 +277,14 @@ struct RetrievalIndexTests {
 
 /// A stand-in for the embedding model: each word adds to one of 64
 /// dimensions, so texts sharing words point the same way. Deterministic.
-struct WordHashEmbedder: PassageEmbedder {
+nonisolated struct WordHashEmbedder: PassageEmbedder {
     var identifier = "word-hash-64"
     var fails = false
 
     func vector(for text: String) throws -> [Float] {
         if fails { throw EmbeddingError.unavailable("simulated") }
         var vector = [Float](repeating: 0, count: 64)
-        for word in QuoteLocator.words(in: text) where !KeywordBaseline.stopWords.contains(word.key) {
+        for word in QuoteLocator.words(in: text) where !SearchText.stopWords.contains(word.key) {
             var hash: UInt32 = 2_166_136_261
             for byte in word.key.utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
             vector[Int(hash % 64)] += 1
@@ -296,7 +296,7 @@ struct WordHashEmbedder: PassageEmbedder {
     func tokenVectors(for text: String, contentOnly: Bool) throws -> [[Float]] {
         if fails { throw EmbeddingError.unavailable("simulated") }
         return try QuoteLocator.words(in: text)
-            .filter { !contentOnly || !KeywordBaseline.stopWords.contains($0.key) }
+            .filter { !contentOnly || !SearchText.stopWords.contains($0.key) }
             .map { try vector(for: $0.key) }
     }
 }
