@@ -9,6 +9,7 @@ Unfold is a private, open-source, voice-first notebook for iPhone. Record a thou
 - Lock screen, Control Center and Dynamic Island playback controls.
 - An optional summary of an entry by Apple's on-device model, only when you ask for one. Your transcript is never changed.
 - Share an entry through the iOS share sheet as Markdown, optionally with the audio.
+- Explore: search every entry for a word, a name or a time ("the garden last spring"). Results are your own passages, each playable from that moment, and are reordered by meaning on the device when Apple's language files are there. Searches aren't saved.
 - Face ID lock.
 
 ## Privacy
@@ -17,10 +18,12 @@ Unfold never sends anything anywhere by itself.
 
 - Recordings, transcripts and summaries are kept in the app's private storage on your iPhone. Like other app data, they are included in your iPhone backups (iCloud or computer), if you use them.
 - Transcription uses Apple's on-device speech model. Summaries use Apple's on-device language model (`SystemLanguageModel` in Foundation Models), never Private Cloud Compute or any cloud service.
+- Search runs on your iPhone. Its index is a copy of your transcripts' words in the app's Caches folder, with the same file protection as the journal and outside iPhone backups; iOS may clear it, and Unfold rebuilds it from the journal. Deleting or re-transcribing an entry removes its old words from the index file. Searches aren't saved.
+- To also search by meaning, Unfold asks iOS for Apple's on-device language files (`NLContextualEmbedding` in Natural Language) the first time you open Explore. iOS downloads them from Apple if they aren't on your iPhone yet, as it does for the speech model; Unfold itself sends nothing. Until they're there, or in a language they don't cover, search matches your words and dates.
 - There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code, UnfoldKit's tests or the validation host app (`ValidationHost/`), and CI runs it on every change.
 - Unfold itself only sends something when you share an entry through the share sheet.
 
-Once the speech model for your language is installed, Unfold works in Airplane Mode.
+Once the speech model for your language is installed, Unfold works in Airplane Mode. Search does too; without Apple's language files, it matches words and dates only.
 
 ## Requirements
 
