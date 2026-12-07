@@ -145,6 +145,8 @@ public actor SearchEngine {
             await progress(done, work.count)
             await Task.yield()
         }
+        // A reset during the last pause emptied the index: this sync didn't fill it.
+        guard self.index === index else { throw IndexReplaced() }
         return report
     }
 

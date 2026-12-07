@@ -195,6 +195,19 @@ struct SearchEngineTests {
         #expect(Date.now.timeIntervalSince(started) < 3.0)
     }
 
+    @Test("A sync whose index was reset while it paused stops and doesn't report success")
+    func syncStopsWhenIndexIsReplaced() async throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        for resetAt in [0, 3] {
+            let engine = SearchEngine(location: url)
+            await #expect(throws: SearchEngine.IndexReplaced.self) {
+                try await engine.sync(Self.sources(3)) { done, _ in
+                    if done == resetAt { try? await engine.reset() }
+                }
+            }
+        }
+    }
+
     // MARK: Highlights
 
     @Test("Words matching the question are highlighted, including other forms of a word")
