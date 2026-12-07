@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UnfoldKit
 
-/// What the retrieval prototype promises when things go wrong (issue #50):
+/// What the search index promises when things go wrong (issue #50, #66):
 /// an interrupted deletion or re-transcription never leaves recoverable old
 /// text after the next sync, a deleted entry never comes back, and nothing
 /// built on a passage can show words that are no longer in the transcript.
@@ -106,6 +106,55 @@ struct RetrievalSafetyTests {
         } else {
             #expect(try relaunched.search("broad beans").first?.entry == "e2")
         }
+    }
+
+    // MARK: Which files hold the words
+
+    @Test(
+        "After a deletion or re-transcription, the index is one file with no companion files, and none of its files holds the old words",
+        arguments: [Operation.delete, .retranscribe], [false, true]
+    )
+    func noCompanionFileKeepsOldWords(_ operation: Operation, ftsSecureDelete: Bool) throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        let folder = url.deletingLastPathComponent()
+        let index = try RetrievalIndex(url: url, embedder: nil, ftsSecureDelete: ftsSecureDelete)
+        #expect(index.journalMode == "delete")
+        try index.sync(RetrievalIndexTests.entries)
+        for word in Self.oldWords(operation) { #expect(try Self.contains(folder, word), "The check can't see \(word)") }
+
+        try Self.run(operation, on: index)
+        // Committed: SQLite deleted its rollback journal; there is no WAL or shared-memory file.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [url.lastPathComponent])
+        for word in Self.oldWords(operation) {
+            #expect(try !Self.contains(folder, word), "\(word) is still in a file after \(operation)")
+        }
+    }
+
+    @Test("A rollback journal left by a crash is rolled back and deleted as soon as the index is opened")
+    func leftoverJournalIsRemovedOnOpen() throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        let crash = try RetrievalIndexTests.temporaryFile()
+        try FileManager.default.removeItem(at: crash.deletingLastPathComponent())
+        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: nil)
+        try index!.sync(RetrievalIndexTests.entries)
+        index!.interruption = { checkpoint in
+            guard checkpoint == .beforeCommit else { return }
+            try FileManager.default.copyItem(at: url.deletingLastPathComponent(), to: crash.deletingLastPathComponent())
+            throw Killed()
+        }
+        #expect(throws: Killed.self) { try index!.delete(entry: "e3") }
+        index = nil
+        #expect(FileManager.default.fileExists(atPath: crash.path + "-journal"))
+        #expect(try Self.contains(crash.deletingLastPathComponent(), "Quillfeather"))
+
+        // Opening alone, with no sync: the journal is played back and deleted.
+        let reopened = try RetrievalIndex(url: crash, embedder: nil)
+        #expect(!FileManager.default.fileExists(atPath: crash.path + "-journal"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: crash.deletingLastPathComponent().path) == [crash.lastPathComponent])
+        // The delete was rolled back with it, so the next sync, from a journal without e3, removes it again.
+        #expect(try reopened.sync(Self.journal(after: .delete)).removed == 1)
+        #expect(try !Self.contains(crash.deletingLastPathComponent(), "Quillfeather"))
+        #expect(try !Self.contains(crash.deletingLastPathComponent(), "quillfeath"))
     }
 
     @Test("Opening an index whose deletion wasn't scrubbed scrubs it before anything else")

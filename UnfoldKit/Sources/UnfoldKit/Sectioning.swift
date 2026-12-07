@@ -2,7 +2,7 @@ import Foundation
 import NaturalLanguage
 
 /// A sentence of the transcript and its size in model tokens.
-public struct Sentence: Sendable, Equatable {
+nonisolated public struct Sentence: Sendable, Equatable {
     public var range: QuoteRange
     public var tokens: Int
 
@@ -13,7 +13,7 @@ public struct Sentence: Sendable, Equatable {
 }
 
 /// A run of consecutive sentences sent to the model together.
-public struct Section: Sendable, Equatable {
+nonisolated public struct Section: Sendable, Equatable {
     public var range: QuoteRange
 
     public init(range: QuoteRange) {
@@ -23,7 +23,7 @@ public struct Section: Sendable, Equatable {
 
 /// Splits long transcripts into sections that fit the model, so a long
 /// recording is summarized in full instead of being cut off.
-public enum Sectioning {
+nonisolated public enum Sectioning {
     /// Sentence ranges, using Apple's NaturalLanguage tokenizer.
     public static func sentenceRanges(in text: String) -> [QuoteRange] {
         let tokenizer = NLTokenizer(unit: .sentence)

@@ -3,7 +3,7 @@ import Foundation
 /// Finds a model's quote in the transcript, tolerating differences in case,
 /// whitespace and punctuation, and returns the exact transcript range.
 /// Quotes that can't be found word for word are rejected.
-public struct QuoteLocator: Sendable {
+nonisolated public struct QuoteLocator: Sendable {
     struct Word: Sendable {
         let key: String
         let range: Range<String.Index>

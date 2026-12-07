@@ -1,11 +1,8 @@
 import Foundation
-@testable import UnfoldKit
-
-// Research prototype for issue #50. Not used by the app.
 
 /// One searchable piece of a transcript: whole sentences in the person's own
 /// words, located by range so the transcript itself is never copied or changed.
-struct IndexedPassage: Hashable, Sendable {
+nonisolated struct IndexedPassage: Hashable, Sendable {
     /// `<entry>@<location>+<length>`. The same transcript always gives the
     /// same IDs, so a rebuild reproduces them; a changed transcript gives new ones.
     let id: String
@@ -26,7 +23,7 @@ struct IndexedPassage: Hashable, Sendable {
     static func id(entry: String, range: QuoteRange) -> String { "\(entry)@\(range.location)+\(range.length)" }
 }
 
-enum PassageChunker {
+nonisolated enum PassageChunker {
     /// Consecutive whole sentences of up to `maxWords` words, in order, with no
     /// overlap. A sentence longer than that (transcripts with little
     /// punctuation) is split into word runs. `Int.max` gives one passage per entry.

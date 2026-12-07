@@ -17,15 +17,17 @@ Unfold never sends anything anywhere by itself.
 
 - Recordings, transcripts and summaries are kept in the app's private storage on your iPhone. Like other app data, they are included in your iPhone backups (iCloud or computer), if you use them.
 - Transcription uses Apple's on-device speech model. Summaries use Apple's on-device language model (`SystemLanguageModel` in Foundation Models), never Private Cloud Compute or any cloud service.
+- Search runs on your iPhone. Its index is a copy of your transcripts' words in the app's Caches folder, with the same file protection as the journal and outside iPhone backups; iOS may clear it, and Unfold rebuilds it from the journal. Deleting or re-transcribing an entry removes its old words from the index's files (if Unfold is interrupted first, at its next launch). Searches aren't saved. Journal text never goes to Spotlight, Siri suggestions or any other system search: results appear only inside Unfold, behind its lock when the lock is on.
+- iOS may download Apple's on-device language assets for search, the same way it downloads the speech model. To also search by meaning, Unfold asks iOS for them (`NLContextualEmbedding` in Natural Language) the first time you open Explore; if they aren't on your iPhone yet, iOS downloads them from Apple. Unfold itself sends nothing, and no journal text is involved in the download. Until they're there, or in a language they don't cover, search falls back to keyword and date search.
 - There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code, UnfoldKit's tests or the validation host app (`ValidationHost/`), and CI runs it on every change.
 - Unfold itself only sends something when you share an entry through the share sheet.
 
-Once the speech model for your language is installed, Unfold works in Airplane Mode.
+Once the speech model for your language is installed, Unfold works in Airplane Mode. Search works there too, but falls back to keyword and date search until Apple's language assets for search are on the iPhone.
 
 ## Requirements
 
 - Xcode 27 on a Mac.
-- An iPhone with iOS 26 or later. Transcription needs the speech model for your language, which iOS downloads on first use. Summaries need an Apple Intelligence iPhone with Apple Intelligence turned on.
+- An iPhone with iOS 26 or later. Transcription needs the speech model for your language, which iOS downloads on first use. Searching by meaning needs Apple's language assets for search, which iOS downloads the first time you open Explore; without them, search matches keywords and dates. Summaries need an Apple Intelligence iPhone with Apple Intelligence turned on.
 - The iOS Simulator runs the app but can't transcribe: Apple ships no speech model there.
 
 ## Build and Run
@@ -47,7 +49,7 @@ All test data is fictional. Checks that need Apple's speech or language models, 
 ## Layout
 
 - `Unfold/` – the iPhone app: SwiftUI screens, recorder, player
-- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries), tested on the Mac
+- `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries, search), tested on the Mac
 - `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback, and the types it shares with the app
 - `ValidationHost/` – an empty app, separate from Unfold, that only hosts UnfoldKit's research tests on a physical iPhone (`docs/research/iphone-validation.md`)
 - `scripts/` – `test.sh`, the privacy check `check-privacy.sh`, and `iphone-validation.sh`

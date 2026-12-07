@@ -36,7 +36,7 @@ struct JournalAnswer: Sendable {
     /// With "not found": the closest search results, shown as search results, not as an answer.
     var related: [VerifiedQuote] = []
     /// What was searched, for "not found in the 14 passages searched" messages.
-    var scope: SearchScope
+    var scope: AnswerScope
     var diagnostics = AnswerDiagnostics()
 
     /// Whether the answer says the question wasn't answered by what was searched.
@@ -127,7 +127,7 @@ struct AISentence: Equatable, Sendable {
     let label = "AI-written from the quotes above. It can be wrong; the quotes are the record."
 }
 
-struct SearchScope: Equatable, Sendable {
+struct AnswerScope: Equatable, Sendable {
     var passages = 0
     var entries = 0
     var earliest: Date?
@@ -186,7 +186,7 @@ struct AnswerContext: Sendable {
     let prompt: String
     /// Instructions, answer format and prompt, as counted by the model's tokenizer (or estimated).
     let promptTokens: Int
-    let scope: SearchScope
+    let scope: AnswerScope
 
     func passage(labeled label: String) -> PackedPassage? {
         let key = label.trimmingCharacters(in: CharacterSet(charactersIn: "[]() .:")).uppercased()
@@ -248,7 +248,7 @@ enum ContextPacker {
         }
 
         let dates = kept.map(\.entry.recordedAt)
-        let scope = SearchScope(
+        let scope = AnswerScope(
             passages: context.packed.count,
             entries: kept.count,
             earliest: dates.min(),
@@ -464,7 +464,7 @@ final class EvidenceAnswerer {
             hits = try search(question)
         } catch {
             diagnostics.error = error.localizedDescription
-            return JournalAnswer(outcome: .searchResults(.searchFailed(error.localizedDescription)), citations: [], scope: SearchScope(), diagnostics: diagnostics)
+            return JournalAnswer(outcome: .searchResults(.searchFailed(error.localizedDescription)), citations: [], scope: AnswerScope(), diagnostics: diagnostics)
         }
         diagnostics.searchSeconds = Self.seconds(start.duration(to: clock.now))
 

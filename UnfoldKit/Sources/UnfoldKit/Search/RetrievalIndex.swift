@@ -1,16 +1,27 @@
 import Foundation
 import SQLite3
-@testable import UnfoldKit
-
-// Research prototype for issue #50. Not used by the app.
 
 /// What the index needs from a transcribed entry. The index only reads
 /// entries; it never writes to the journal.
-struct IndexableEntry: Sendable {
+nonisolated struct IndexableEntry: Sendable {
     let id: String
     let recordedAt: Date
     let transcript: String
     let timings: [WordTiming]
+
+    init(id: String, recordedAt: Date, transcript: String, timings: [WordTiming]) {
+        self.id = id
+        self.recordedAt = recordedAt
+        self.transcript = transcript
+        self.timings = timings
+    }
+
+    /// Timings as the journal stores them (JSON), decoded the same way
+    /// `Entry.wordTimeline` does: unreadable or missing timings mean none.
+    init(id: String, recordedAt: Date, transcript: String, timingsData: Data?) {
+        let timings = timingsData.flatMap { try? JSONDecoder().decode([WordTiming].self, from: $0) } ?? []
+        self.init(id: id, recordedAt: recordedAt, transcript: transcript, timings: timings)
+    }
 
     var textFingerprint: String { Fingerprint.text(transcript) }
     var timingFingerprint: String { Fingerprint.timings(timings) }
@@ -18,7 +29,7 @@ struct IndexableEntry: Sendable {
     var fingerprint: String { textFingerprint + timingFingerprint }
 }
 
-struct SyncReport: Equatable {
+nonisolated struct SyncReport: Equatable, Sendable {
     var added = 0
     var updated = 0
     var removed = 0
@@ -29,20 +40,31 @@ struct SyncReport: Equatable {
     var embeddingFailures = 0
     /// Entries in the input that were deleted before; they are never indexed again.
     var skippedDeleted = 0
+
+    static func + (a: SyncReport, b: SyncReport) -> SyncReport {
+        SyncReport(
+            added: a.added + b.added, updated: a.updated + b.updated, removed: a.removed + b.removed,
+            unchanged: a.unchanged + b.unchanged, embedded: a.embedded + b.embedded,
+            embeddingFailures: a.embeddingFailures + b.embeddingFailures, skippedDeleted: a.skippedDeleted + b.skippedDeleted
+        )
+    }
 }
 
-enum IndexError: LocalizedError {
+nonisolated enum IndexError: LocalizedError {
     case sqlite(String)
+    /// The file was written by another version of the index; it's rebuilt.
+    case schema(Int32)
 
     var errorDescription: String? {
         switch self {
         case .sqlite(let message): "Search index error: \(message)"
+        case .schema(let version): "Search index version \(version) isn't this version's"
         }
     }
 }
 
 /// A search result: an entry and its best passages, best first.
-struct EntryHit: Sendable {
+nonisolated struct EntryHit: Sendable {
     let entry: String
     let passages: [IndexedPassage]
     /// Recorded in a period the question names; the UI says why it's first.
@@ -50,7 +72,7 @@ struct EntryHit: Sendable {
 }
 
 /// Where entries from a period the question names go. None of these hides an entry.
-enum DatePolicy: String, CaseIterable, Sendable {
+nonisolated enum DatePolicy: String, CaseIterable, Sendable {
     /// Matches from the period, then every other entry from the period, then other matches.
     case periodFirst
     /// Matches from the period, then other matches, then other entries from the period.
@@ -59,7 +81,7 @@ enum DatePolicy: String, CaseIterable, Sendable {
     case boostOnly
 }
 
-struct SearchOptions {
+nonisolated struct SearchOptions: Sendable {
     /// Full-text ranking of passages (BM25).
     var keyword = true
     /// Ranking by the stored passage vectors; needs an index built with an embedder.
@@ -81,7 +103,7 @@ struct SearchOptions {
 /// their transcript ranges and audio times, a full-text table (SQLite FTS5,
 /// BM25 with Porter stemming) and, optionally, one on-device embedding vector
 /// per passage. Everything in it can be recreated from the journal.
-final class RetrievalIndex {
+nonisolated final class RetrievalIndex {
     let url: URL?
     let maxWords: Int
     let embedder: (any PassageEmbedder)?
@@ -92,6 +114,8 @@ final class RetrievalIndex {
     /// removed from the full-text index as they're deleted, a second layer
     /// under the scrub. False if this SQLite doesn't support it (before 3.44).
     private(set) var ftsSecureDelete = false
+    /// SQLite's rollback journal mode: "delete" for a file ("memory" for an index kept in memory).
+    private(set) var journalMode = ""
     private var db: OpaquePointer?
     private var removedInTransaction = false
 
@@ -103,6 +127,10 @@ final class RetrievalIndex {
     }
     private var vectors: [(row: Int64, entry: String, vector: [Float])]?
 
+    /// The layout of the file. A file with another version is rebuilt
+    /// (`openOrRebuild`), since everything in it comes from the journal.
+    static let schemaVersion: Int32 = 1
+
     /// `url` nil keeps the index in memory only. `ftsSecureDelete` false
     /// leaves only the scrub, so tests can check the scrub on its own.
     init(url: URL?, maxWords: Int = 40, embedder: (any PassageEmbedder)?, ftsSecureDelete: Bool = true) throws {
@@ -110,15 +138,37 @@ final class RetrievalIndex {
         self.maxWords = maxWords
         self.embedder = embedder
         let path = url?.path ?? ":memory:"
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+        var flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+        #if os(iOS)
+        // The journal's protection: readable after the first unlock, so the
+        // index can follow a transcription that finishes while the phone is locked.
+        // SQLite gives its companion files (the rollback journal) the same class.
+        flags |= SQLITE_OPEN_FILEPROTECTION_COMPLETEUNTILFIRSTUSERAUTHENTICATION
+        #endif
+        guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else {
             let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "can't open"
             sqlite3_close(db)
             db = nil
             throw IndexError.sqlite(message)
         }
         do {
+            var version: Int32 = 0
+            try query("PRAGMA user_version") { version = sqlite3_column_int($0, 0) }
+            guard version == 0 || version == Self.schemaVersion else { throw IndexError.schema(version) }
+            // Old words must not survive in any of the index's files (docs/research/retrieval.md,
+            // "Which files hold the words"). The rollback journal holds original pages only
+            // while a transaction is open; it's deleted at commit, and a crash's leftover
+            // journal is rolled back and deleted when the file is next opened. Never WAL,
+            // whose file keeps old pages after commit.
+            var mode = ""
+            try query("PRAGMA journal_mode = DELETE") { mode = text($0, 0) }
+            guard url == nil || mode == "delete" else { throw IndexError.sqlite("journal mode is \(mode), not delete") }
+            journalMode = mode
+            // Temporary tables, sorts and statement journals stay in memory, so no text reaches another file.
             try exec("""
                 PRAGMA secure_delete = ON;
+                PRAGMA temp_store = MEMORY;
+                PRAGMA user_version = \(Self.schemaVersion);
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS entries(
                     id TEXT PRIMARY KEY, recorded REAL NOT NULL, fingerprint TEXT NOT NULL,
@@ -132,6 +182,10 @@ final class RetrievalIndex {
                 CREATE INDEX IF NOT EXISTS passages_by_entry ON passages(entry);
                 CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(text, tokenize = 'porter unicode61 remove_diacritics 2');
                 """)
+            // Deleted words are overwritten only with secure_delete on; refuse a SQLite that ignores it.
+            var secureDelete: Int32 = 0
+            try query("PRAGMA secure_delete") { secureDelete = sqlite3_column_int($0, 0) }
+            guard secureDelete == 1 else { throw IndexError.sqlite("secure_delete is off") }
             do {
                 try exec("INSERT INTO terms(terms, rank) VALUES('secure-delete', \(ftsSecureDelete ? 1 : 0))")
                 self.ftsSecureDelete = ftsSecureDelete
@@ -157,7 +211,7 @@ final class RetrievalIndex {
         }
     }
 
-    isolated deinit { sqlite3_close(db) }
+    deinit { sqlite3_close(db) }
 
     /// Opens the index, or starts an empty one if the file is unreadable. It
     /// holds only derived data, so the next sync refills it from the journal.
@@ -191,26 +245,60 @@ final class RetrievalIndex {
     /// next sync finishes the job. Running it twice changes nothing.
     @discardableResult
     func sync(_ entries: [IndexableEntry]) throws -> SyncReport {
+        let report = try removeEntries(notIn: Set(entries.map(\.id)), scrub: false) + update(entries, scrub: false)
+        // Replaced wording must go as thoroughly as deleted entries.
+        if report.removed > 0 || report.updated > 0 { try purgeDeletedText() }
+        return report
+    }
+
+    /// The first part of `sync`: removes and scrubs entries the journal no
+    /// longer has, without remembering them as deleted.
+    @discardableResult
+    func removeEntries(notIn current: Set<String>, scrub: Bool = true) throws -> SyncReport {
         var report = SyncReport()
+        var stored: [String] = []
+        try query("SELECT id FROM entries") { stored.append(text($0, 0)) }
+        for id in stored.sorted() where !current.contains(id) {
+            try transaction { try removeRows(of: id) }
+            report.removed += 1
+        }
+        if scrub, report.removed > 0 { try purgeDeletedText() }
+        return report
+    }
+
+    /// The entries `update` would write: new or changed (re-transcribed) ones,
+    /// and ones missing vectors, leaving out entries the person deleted.
+    func changes(in entries: [IndexableEntry]) throws -> [IndexableEntry] {
         var stored: [String: (fingerprint: String, embedded: Bool)] = [:]
         try query("SELECT id, fingerprint, embedded FROM entries") { row in
             stored[text(row, 0)] = (text(row, 1), sqlite3_column_int(row, 2) != 0)
         }
-        let current = Set(entries.map(\.id))
-        for id in stored.keys.sorted() where !current.contains(id) {
-            try transaction { try removeRows(of: id) }
-            report.removed += 1
+        let deleted = try deletedIDs()
+        return entries.filter { entry in
+            guard !deleted.contains(entry.id) else { return false }
+            guard let old = stored[entry.id] else { return true }
+            return old.fingerprint != entry.fingerprint || (!old.embedded && embedder != nil)
         }
-        var deleted = Set<String>()
-        try query("SELECT id FROM deleted") { deleted.insert(text($0, 0)) }
+    }
+
+    /// The second part of `sync`: adds new entries and re-indexes changed
+    /// ones, leaving every other entry as it is. Each entry is its own
+    /// transaction, and whether the person deleted it is checked as it comes
+    /// up, so a deletion made between two calls is never undone.
+    @discardableResult
+    func update(_ entries: [IndexableEntry], scrub: Bool = true) throws -> SyncReport {
+        var report = SyncReport()
         for entry in entries {
             // An entry the person deleted must not come back from a stale copy of the journal.
-            if deleted.contains(entry.id) {
+            if try isDeleted(entry.id) {
                 report.skippedDeleted += 1
                 continue
             }
             let fingerprint = entry.fingerprint
-            let old = stored[entry.id]
+            var old: (fingerprint: String, embedded: Bool)?
+            try query("SELECT fingerprint, embedded FROM entries WHERE id = ?", [.text(entry.id)]) { row in
+                old = (text(row, 0), sqlite3_column_int(row, 1) != 0)
+            }
             if let old, old.fingerprint == fingerprint, old.embedded || embedder == nil {
                 report.unchanged += 1
                 continue
@@ -248,8 +336,7 @@ final class RetrievalIndex {
             }
             if old == nil { report.added += 1 } else if old?.fingerprint == fingerprint { report.unchanged += 1 } else { report.updated += 1 }
         }
-        // Replaced wording must go as thoroughly as deleted entries.
-        if report.removed > 0 || report.updated > 0 { try purgeDeletedText() }
+        if scrub, report.updated > 0 { try purgeDeletedText() }
         return report
     }
 
@@ -270,6 +357,12 @@ final class RetrievalIndex {
         var found = false
         try query("SELECT 1 FROM deleted WHERE id = ?", [.text(entry)]) { _ in found = true }
         return found
+    }
+
+    private func deletedIDs() throws -> Set<String> {
+        var deleted = Set<String>()
+        try query("SELECT id FROM deleted") { deleted.insert(text($0, 0)) }
+        return deleted
     }
 
     /// Starts again from nothing; the next sync rebuilds everything.
@@ -308,11 +401,14 @@ final class RetrievalIndex {
     /// first. Each ranking orders passages; an entry takes the rank of its best
     /// passage, and entry ranks are combined by reciprocal rank fusion.
     /// `reranker` is used only at search time; nothing it computes is stored.
+    /// `scope`, the dates the person chose, leaves out every entry recorded
+    /// outside it; dates named in the question only move entries up.
     func search(
         _ question: String,
         options: SearchOptions = SearchOptions(),
         reranker: (any PassageEmbedder)? = nil,
         limit: Int = 10,
+        scope: DateInterval? = nil,
         now: Date = .now,
         calendar: Calendar = .current
     ) throws -> [EntryHit] {
@@ -320,11 +416,11 @@ final class RetrievalIndex {
         var keyword: [Int64] = []
         var vector: [Int64] = []
         if options.keyword {
-            keyword = try keywordRanking(question, depth: options.depth)
+            keyword = try keywordRanking(question, depth: options.depth, scope: scope)
             lists.append(keyword)
         }
         if options.vectors, embedder != nil {
-            vector = try vectorRanking(question, depth: options.depth)
+            vector = try vectorRanking(question, depth: options.depth, scope: scope)
             lists.append(vector)
         }
         if options.rerank, let reranker {
@@ -332,7 +428,10 @@ final class RetrievalIndex {
             var pool = (keyword.prefix(options.rerankDepth) + vector.prefix(options.rerankDepth)).filter { seen.insert($0).inserted }
             if options.rerankDepth == .max {
                 pool = []
-                try query("SELECT row FROM passages ORDER BY row") { pool.append(sqlite3_column_int64($0, 0)) }
+                let inScope = try recordedDates(in: scope)
+                try query("SELECT row, entry FROM passages ORDER BY row") { row in
+                    if inScope[text(row, 1)] != nil { pool.append(sqlite3_column_int64(row, 0)) }
+                }
             }
             lists.append(try lateInteractionRanking(question, rows: pool, reranker: reranker))
         }
@@ -351,7 +450,7 @@ final class RetrievalIndex {
         var order = entryScores.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
         var inScope: [String: Date] = [:]
         if options.dates {
-            inScope = try entriesInPeriods(try namedPeriods(in: question, now: now, calendar: calendar))
+            inScope = try entriesInPeriods(try namedPeriods(in: question, scope: scope, now: now, calendar: calendar), scope: scope)
             let found = Set(order)
             let matchedInPeriod = order.filter { inScope.keys.contains($0) }
             let matchedOutside = order.filter { !inScope.keys.contains($0) }
@@ -370,25 +469,30 @@ final class RetrievalIndex {
         }
     }
 
-    /// The periods the question names that the journal has recordings in:
-    /// what search moves up, for the UI to show ("Showing spring 2023 first").
-    func namedPeriods(in question: String, now: Date = .now, calendar: Calendar = .current) throws -> [DateScope.Period] {
+    /// The periods the question names that the journal has recordings in
+    /// (within the chosen scope): what search moves up, for the UI to show
+    /// ("Showing spring 2023 first").
+    func namedPeriods(in question: String, scope: DateInterval? = nil, now: Date = .now, calendar: Calendar = .current) throws -> [DateScope.Period] {
         let periods = DateScope.periods(in: question, now: now, calendar: calendar)
         guard !periods.isEmpty else { return [] }
-        var dates: [Date] = []
-        try query("SELECT recorded FROM entries") { dates.append(Date(timeIntervalSince1970: sqlite3_column_double($0, 0))) }
+        let dates = try recordedDates(in: scope).values
         return periods.filter { period in dates.contains { period.interval.contains($0) } }
     }
 
-    /// Entries recorded in the given periods, with their recording dates.
-    private func entriesInPeriods(_ periods: [DateScope.Period]) throws -> [String: Date] {
+    /// Entries recorded in the given periods and the scope, with their recording dates.
+    private func entriesInPeriods(_ periods: [DateScope.Period], scope: DateInterval?) throws -> [String: Date] {
         guard !periods.isEmpty else { return [:] }
-        var matching: [String: Date] = [:]
+        return try recordedDates(in: scope).filter { _, date in periods.contains { $0.interval.contains(date) } }
+    }
+
+    /// Every indexed entry recorded within `scope` (all of them when nil), with its recording date.
+    private func recordedDates(in scope: DateInterval?) throws -> [String: Date] {
+        var dates: [String: Date] = [:]
         try query("SELECT id, recorded FROM entries") { row in
             let date = Date(timeIntervalSince1970: sqlite3_column_double(row, 1))
-            if periods.contains(where: { $0.interval.contains(date) }) { matching[text(row, 0)] = date }
+            if scope?.contains(date) ?? true { dates[text(row, 0)] = date }
         }
-        return matching
+        return dates
     }
 
     /// The given passages ordered by late interaction with the question. The
@@ -402,31 +506,43 @@ final class RetrievalIndex {
         try query("SELECT rowid, text FROM terms WHERE rowid IN (\(rows.map(String.init).joined(separator: ",")))") { row in
             texts[sqlite3_column_int64(row, 0)] = text(row, 1)
         }
-        let scored = try rows.map { ($0, try reranker.lateInteraction(question: target, passage: texts[$0] ?? "")) }
+        // Checked between passages, so a newer search doesn't wait for this one.
+        let scored = try rows.map { row in
+            try Task.checkCancellation()
+            return (row, try reranker.lateInteraction(question: target, passage: texts[row] ?? ""))
+        }
         return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map(\.0)
     }
 
-    /// Passage rows by BM25 over the question's words, common words dropped.
-    func keywordRanking(_ question: String, depth: Int) throws -> [Int64] {
-        var seen = Set<String>()
-        let words = QuoteLocator.words(in: question).map(\.key)
-            .filter { !KeywordBaseline.stopWords.contains($0) && seen.insert($0).inserted }
+    /// Passage rows by BM25 over the question's words, common words dropped,
+    /// from entries recorded within `scope` (all when nil).
+    func keywordRanking(_ question: String, depth: Int, scope: DateInterval? = nil) throws -> [Int64] {
+        let words = SearchText.terms(in: question)
         guard !words.isEmpty else { return [] }
         // Keys are letters and digits only, so quoting makes each a plain term.
         let match = words.map { "\"\($0)\"" }.joined(separator: " OR ")
         var rows: [Int64] = []
-        try query("SELECT rowid FROM terms WHERE terms MATCH ? ORDER BY bm25(terms) LIMIT ?", [.text(match), .int(depth)]) { row in
-            rows.append(sqlite3_column_int64(row, 0))
+        let read: (OpaquePointer) -> Void = { rows.append(sqlite3_column_int64($0, 0)) }
+        if let scope {
+            try query("""
+                SELECT terms.rowid FROM terms
+                JOIN passages ON passages.row = terms.rowid JOIN entries ON entries.id = passages.entry
+                WHERE terms MATCH ? AND entries.recorded BETWEEN ? AND ?
+                ORDER BY bm25(terms) LIMIT ?
+                """, [.text(match), .double(scope.start.timeIntervalSince1970), .double(scope.end.timeIntervalSince1970), .int(depth)], row: read)
+        } else {
+            try query("SELECT rowid FROM terms WHERE terms MATCH ? ORDER BY bm25(terms) LIMIT ?", [.text(match), .int(depth)], row: read)
         }
         return rows
     }
 
     /// Passage rows by cosine similarity to the question, compared against
     /// every stored vector (a few million multiplications for years of entries).
-    func vectorRanking(_ question: String, depth: Int) throws -> [Int64] {
+    func vectorRanking(_ question: String, depth: Int, scope: DateInterval? = nil) throws -> [Int64] {
         guard let embedder else { return [] }
         let target = try embedder.vector(for: question)
-        let scored = try loadVectors().map { ($0.row, dot(target, $0.vector)) }
+        let inScope = try recordedDates(in: scope)
+        let scored = try loadVectors().filter { inScope[$0.entry] != nil }.map { ($0.row, dot(target, $0.vector)) }
         return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.prefix(depth).map(\.0)
     }
 
@@ -570,6 +686,6 @@ final class RetrievalIndex {
     }
 }
 
-private func text(_ row: OpaquePointer, _ column: Int32) -> String {
+nonisolated private func text(_ row: OpaquePointer, _ column: Int32) -> String {
     sqlite3_column_text(row, column).map { String(cString: $0) } ?? ""
 }

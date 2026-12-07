@@ -54,15 +54,6 @@ struct KeywordBaseline: Sendable {
             .map { ids[$0.key] }
     }
 
-    /// Common English words that carry no topic, folded like `QuoteLocator` keys.
-    static let stopWords: Set<String> = [
-        "a", "about", "after", "again", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "before",
-        "being", "both", "but", "by", "can", "could", "did", "do", "does", "doing", "each", "else", "ever", "for",
-        "from", "had", "has", "have", "having", "he", "her", "here", "him", "his", "how", "i", "if", "im", "in",
-        "into", "is", "it", "its", "just", "like", "me", "more", "my", "myself", "no", "not", "now", "of", "on",
-        "or", "other", "our", "out", "over", "own", "said", "same", "say", "she", "so", "some", "than", "that",
-        "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "too", "um", "up",
-        "very", "was", "we", "were", "what", "when", "where", "which", "while", "who", "why", "will", "with",
-        "would", "you", "your",
-    ]
+    /// Common English words that carry no topic; the same list the app's search uses.
+    static var stopWords: Set<String> { SearchText.stopWords }
 }

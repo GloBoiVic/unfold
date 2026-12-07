@@ -118,7 +118,20 @@ A deletion has three steps: delete the rows (one transaction), merge the full-te
 
 If the rolled-back delete was the person's own, its record is rolled back too. A production version should therefore delete the entry from the journal before calling `delete(entry:)`, so the next sync, which no longer sees it, removes it.
 
-One caveat stays: in normal operation SQLite writes original pages to its rollback journal file and deletes the file at commit, without overwriting it first. Apple documents that iOS Data Protection gives each file its own key and discards it when the file is deleted, which would make that data unreadable. This research didn't test it. On a Mac the blocks remain until reused, on an encrypted disk. A production version could keep the rollback journal in memory instead (`journal_mode=MEMORY`) and rebuild the index if a crash ever corrupts it, since it's derived data. The choice of `journal_mode` belongs in the production security review. Not prototyped.
+### Which Files Hold the Words (Settled for Production, #66)
+
+The brief requires that an entry's old words can't be recovered from the index's files. The index writes one file, `Index.sqlite`, plus SQLite's rollback journal (`Index.sqlite-journal`) while a transaction is open. Production pins the journal to `journal_mode = DELETE`, SQLite's default, and refuses to open the file in any other mode:
+
+- **While a delete or re-transcription is being written,** the journal holds the original pages, old words included. That is what lets SQLite undo a half-written change.
+- **At commit,** SQLite deletes the journal, so after the change no file of the index holds the old words: the stored text is zeroed by `secure_delete`, the indexed words are removed by FTS5's `secure-delete` and the merge, and no companion file is left (tested byte for byte, delete and re-transcription, FTS5 `secure-delete` on and off).
+- **After a crash mid-transaction,** the journal is left with the old pages. The next time the index is opened, before anything else, SQLite plays it back and deletes it (tested, opening alone with no sync). The change was undone with it, so the old words are in the main file again until the sync that follows deletes and scrubs them; the person's delete is saved in Unfold's journal before the index is told, so that sync no longer finds the entry and removes it (tested).
+- **Not WAL.** A write-ahead log keeps old pages after commit until a checkpoint, and its shared-memory file is another copy; it isn't used.
+- **Not `MEMORY` or `OFF`.** Keeping the journal in memory, or not at all, removes that file but means a crash mid-transaction can corrupt the index, leaving pages half old and half new. Detecting that reliably would need a full integrity check of the full-text index at every launch. It wouldn't remove old words any sooner than the rollback above: in both cases they're gone after the next launch's sync.
+- **Temporary files** (sorts, temporary tables, statement journals) stay in memory (`temp_store = MEMORY`).
+- **When the index fails** (for example a full disk), every error deletes the index's files before anything else, including after repeated failures, when search shows as unavailable. A removal that couldn't be written therefore leaves no words behind (tested). If even the files can't be deleted, the next error or the next launch tries again.
+- **`secure_delete` is read back** when the index opens, the same way as the journal mode; a SQLite that ignored it would be refused.
+
+This is a claim about the index's files, not about the flash storage underneath: deleting a file or zeroing a page doesn't erase the blocks they used. On the iPhone, Data Protection gives each file its own key and discards it when the file is deleted (Apple's platform security documentation; not tested here), and the whole disk is encrypted.
 
 ### Stale Passage References
 
@@ -255,12 +268,14 @@ Also measured on the iPhone:
 
 - **Hardware:** MacBook Pro (Mac16,8, M4 Pro, 24 GB), macOS 27.2, Xcode 27.2. `NLContextualEmbedding` English model, revision 1, 512 dimensions, 256-token limit, assets already installed. SQLite 3.54 with FTS5.
 - **Data:** the #49 benchmark (116 entries, 43 questions, versions 1 and 1), and a five-year synthetic journal of 3,650 entries of about 250 words, remixed from the benchmark's own sentences with a fixed seed (fictional, used only for size and speed).
-- **Code** (test target only, not used by the app), in `UnfoldKit/Tests/UnfoldKitTests/Retrieval/`:
+- **Code.** The engine was written in the test target for this research and moved into the app's package for Explore search (#66), unchanged in behavior; the harness and tests now use that copy. In `UnfoldKit/Sources/UnfoldKit/Search/`:
   - `Passages.swift`: passage splitting.
   - `RetrievalIndex.swift`: the SQLite index, sync, deletion and search.
   - `Embedding.swift`: the contextual embedding and late interaction.
   - `DateScope.swift`: reading periods from a question.
   - `PassageResolver.swift`: fingerprints, citations and the check against the current transcript.
+
+  In `UnfoldKit/Tests/UnfoldKitTests/Retrieval/`:
   - `RetrievalIndexTests.swift`, `RetrievalSafetyTests.swift` and `DateScopeTests.swift`: lifecycle, interruption, stale-reference and date tests. They run with every `./scripts/test.sh`, using a fake embedder.
   - `RetrievalEvaluation.swift`: the opt-in measurement harness.
 - **Raw output** of the final run: [retrieval-eval-output.md](retrieval-eval-output.md). Relevance scores are deterministic; times varied by up to 25% between runs, memory by a few MB.
@@ -279,4 +294,4 @@ UNFOLD_RETRIEVAL_EVAL=1 UNFOLD_RETRIEVAL_SCALE=1 UNFOLD_RETRIEVAL_REPORT=/tmp/re
 - **#51 Thought Threads:** use this search to find candidate entries, then spread them across time by date in Unfold's code. Search alone covered 0.78 of Trace periods, and only 0.63 on the Trace questions that don't repeat their key word.
 - **#52 Evidence-backed answers:** send the top two or three passages per entry (not one) from the top five entries. That's about 15 passages of 40 words, roughly 800 tokens, well inside the 4,096-token budget #48 set. Saying "not found in what was searched" must come from the answer layer; search can't provide it, and nothing can say "not in your journal".
 - **Both:** keep references as `IndexedPassage` or `Citation` (ranges and fingerprints, no text) and get words and context only through `PassageResolver`, so a re-transcribed or deleted entry can never be quoted.
-- **A production version** needs, beyond this prototype: a place to call `sync` after transcription and `delete(entry:)` when the person deletes an entry, the Caches location (#59) with its backup exclusion checked on the iPhone, handling of other languages (the contextual model covers about 20 Latin-script languages, so check each language and fall back to keywords), and the privacy and security review this change requires. That review should settle the rollback journal mode (`journal_mode`) and whether stored fingerprints need a per-device key.
+- **A production version** needs, beyond this prototype: a place to call `sync` after transcription and `delete(entry:)` when the person deletes an entry, the Caches location (#59) with its backup exclusion checked on the iPhone, handling of other languages (the contextual model covers about 20 Latin-script languages, so check each language and fall back to keywords), and the privacy and security review this change requires. The rollback journal mode is settled under Which Files Hold the Words (#66). Whether stored fingerprints need a per-device key matters once citations are stored (#51, #52); search stores none.
