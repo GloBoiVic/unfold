@@ -77,7 +77,7 @@ For "How did things between me and my sister Nell change?":
 2. **Candidates per year.** #58's keyword index returns up to 300 matching passages. The best 30 overall and the best 6 from each year are kept, so a quiet year still gets considered.
 3. **Meaning.** Those passages are re-ranked with Apple's contextual embedding against the topic (#58's late interaction), and keyword and meaning order are combined as in #58.
 4. **One per year, then the rest.** The best passage of each year goes in first; the remaining stops (up to 10 in all, at most 3 from one year) go to the next best.
-5. **Verify and order.** Every stop goes through #58's `PassageResolver`, which checks the passage against the entry's current transcript and word timings. The quote is exactly the transcript's text at that range, and the audio position comes from the current timings. A passage whose transcript or timings changed since it was indexed is left out, with a note. Stops are shown oldest first by recording date, with any explicit event date the quote names.
+5. **Verify and order.** Every stop goes through #58's `PassageResolver`, which checks the passage against the entry's current transcript and word timings. A stop keeps no words of its own: the screen asks the resolver for the words (and the sentences around them) each time it shows a stop, and gets them only while the passage still matches. The audio position comes from the current timings. A passage whose transcript or timings changed since it was indexed is left out, with a note. Stops are shown oldest first by recording date, with any explicit event date the quote names.
 
 Nothing in steps 1 to 5 uses the language model, and nothing is written to disk.
 
@@ -152,7 +152,7 @@ A stored graph would hold links between passages computed in advance. The measur
 
 ## Explicit Links Made by the Person (Design Option Only)
 
-The prototype supports a link the person makes between two passages ("this connects to that"), passed in for one thread and never stored. Tested: such a link always appears, whatever its score, is labelled as the person's with the date they made it, and is never confused with an inferred link. Both ends are kept as #58 keeps citations (range, words and fingerprints), so if the linked passage's transcript or timings have since changed, the link is dropped with a note instead of showing the wrong words or playing the wrong moment.
+The prototype supports a link the person makes between two passages ("this connects to that"), passed in for one thread and never stored. Tested: such a link always appears, whatever its score, is labelled as the person's with the date they made it, and is never confused with an inferred link. Both ends are kept as #58 keeps citations (a range and fingerprints of the quote, transcript and timings, no words), so if the linked passage's transcript or timings have since changed, the link is dropped with a note instead of showing the wrong words or playing the wrong moment.
 
 Shipping it would mean storing links in the journal, which is a SwiftData model change (migration, an upgrade test and independent review), and a decision about how links survive re-transcription. Not proposed now. It's the only kind of link with a plausible path to being reliable, because the person makes it.
 
@@ -211,7 +211,7 @@ The targets in `evaluation.md` are unchanged and all results above use them. Sug
 
 ## How It Was Measured
 
-- **Hardware:** MacBook Pro (M4 Pro, 24 GB), macOS 27.2, Xcode 27.2, release build, on #58's branch at `8183bab` (its revised search, dates and `PassageResolver`). `NLContextualEmbedding` English, 512 dimensions, assets already installed.
+- **Hardware:** MacBook Pro (M4 Pro, 24 GB), macOS 27.2, Xcode 27.2, release build, on #58's branch at `8183bab` (its revised search, dates and `PassageResolver`). Re-run on #58's `2faa8a6` (citations hold a quote fingerprint instead of words; the resolver is the only source of words and context): every score and example thread was identical, and times moved by under 10%, within run-to-run noise. The numbers here and in the output file are from the `8183bab` run. `NLContextualEmbedding` English, 512 dimensions, assets already installed.
 - **Data:** the #49 benchmark (116 entries, 43 questions, versions 1 and 1) with synthetic word timings for audio positions; the #58 five-year synthetic journal (3,650 entries, 29,607 passages) for speed only. Name labels for the ambiguity test were made by reading the journal and are not part of the answer key.
 - **Code** (test target only), in `UnfoldKit/Tests/UnfoldKitTests/Threads/`:
   - `ThoughtThread.swift`: threads, stops, links, event-date reading, and quote checking through #58's `PassageResolver`.

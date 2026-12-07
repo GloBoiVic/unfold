@@ -25,7 +25,12 @@ struct ThoughtThreadTests {
             #expect(thread.stops.map(\.recordedAt) == thread.stops.map(\.recordedAt).sorted())
             for stop in thread.stops {
                 let entry = try #require(entries.first { $0.id == stop.entry })
-                #expect(QuoteLocator(entry.transcript).substring(stop.passage.range) == stop.quote)
+                guard case .current(let text, let context, _, _, _) = builder.words(of: stop) else {
+                    Issue.record("\(stop.passage.id) didn't resolve")
+                    continue
+                }
+                #expect(QuoteLocator(entry.transcript).substring(stop.passage.range) == text)
+                #expect(context.contains(text))
                 #expect(stop.passage.id == "\(stop.entry)@\(stop.passage.range.location)+\(stop.passage.range.length)")
                 #expect(stop.recordedAt == entry.recordedAt)
                 // Synthetic timings: the audio position is that of the passage's first and last words.
@@ -82,7 +87,8 @@ struct ThoughtThreadTests {
             #expect(!without.stops.contains { $0.entry == "t6" }, "the unrelated entry shouldn't match on its own")
             let with = try builder.thread(.question("allotment"), options: ThreadOptions(strategy: strategy), userLinks: [link])
             let stop = try #require(with.stops.first { $0.entry == "t6" && $0.passage.range == unrelated.range })
-            #expect(stop.quote == unrelated.quote)
+            guard case .current(let text, _, _, _, _) = builder.words(of: stop) else { Issue.record("not current"); continue }
+            #expect(Fingerprint.quote(text) == unrelated.quoteFingerprint)
             #expect(stop.links.count == 1 && stop.links[0].kind == .userMade && stop.links[0].origin == .userMade(made))
             #expect(stop.links[0].sources.map(\.passage) == [IndexedPassage.id(entry: "t1", range: start.range)])
             #expect(!stop.isInferred)
@@ -118,7 +124,7 @@ struct ThoughtThreadTests {
         #expect(seeded.stops.isEmpty)
         #expect(seeded.notes == [.dropped(oldID, .stale(.retranscribed))])
 
-        let gone = Citation(entry: "t99", range: QuoteRange(location: 0, length: 10), quote: "Deleted entry", textFingerprint: "x", timingFingerprint: "y")
+        let gone = Citation(entry: "t99", range: QuoteRange(location: 0, length: 10), quoteFingerprint: "q", textFingerprint: "x", timingFingerprint: "y")
         #expect(try builder.thread(.passage(gone)).notes == [.dropped("t99@0+10", .missing)])
     }
 

@@ -67,9 +67,9 @@ struct ThreadStop: Sendable {
     let recordedAt: Date
     /// Earlier periods the quote itself names ("back in summer 2019").
     let eventDates: [DateInterval]
-    /// Exactly the transcript's text at `passage.range`, from `PassageResolver` when the thread was built.
-    let quote: String
-    /// Where the quote is in the recording, from the current word timings.
+    /// Where the passage is in the recording, from the word timings current
+    /// when the thread was built. The stop holds no words: whatever shows it
+    /// asks `ThreadQuotes.resolve` (#58's resolver) at that moment.
     let audioStart: TimeInterval?
     let audioEnd: TimeInterval?
     let links: [ThreadLink]
@@ -142,7 +142,7 @@ struct ThreadQuotes {
     /// passage, or why it can't be shown.
     func passage(for citation: Citation) -> Result<IndexedPassage, ThreadQuoteError> {
         let resolution = PassageResolver.resolve(citation, in: entries[citation.entry])
-        guard case .current(_, let range, let start, let end) = resolution, let entry = entries[citation.entry] else {
+        guard case .current(_, _, let range, let start, let end) = resolution, let entry = entries[citation.entry] else {
             return .failure(ThreadQuoteError(id: IndexedPassage.id(entry: citation.entry, range: citation.range), resolution: resolution))
         }
         return .success(IndexedPassage(
@@ -153,7 +153,7 @@ struct ThreadQuotes {
 
     /// The current words of a passage, or nil if it can't be shown.
     func text(of passage: IndexedPassage) -> String? {
-        if case .current(let text, _, _, _) = resolve(passage) { text } else { nil }
+        if case .current(let text, _, _, _, _) = resolve(passage) { text } else { nil }
     }
 }
 

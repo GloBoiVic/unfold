@@ -118,6 +118,12 @@ final class ThreadBuilder {
         var score = 0.0
     }
 
+    /// The words of a stop, for display: always from #58's resolver, checked
+    /// against the entry as it is now, never from anything the thread kept.
+    func words(of stop: ThreadStop) -> Resolution {
+        quotes.resolve(stop.passage)
+    }
+
     func thread(_ seed: ThreadSeed, options: ThreadOptions = ThreadOptions(), userLinks: [UserLink] = []) throws -> ThoughtThread {
         if !keepsTokens { tokens = [:] }
         var notes: [ThoughtThread.Note] = []
@@ -177,7 +183,7 @@ final class ThreadBuilder {
         for candidate in ranked {
             // Every quote is checked against the transcript and timings as they are now.
             let resolution = quotes.resolve(candidate.passage)
-            guard case .current(let quote, _, let audioStart, let audioEnd) = resolution, let recorded = entries[candidate.passage.entry]?.recordedAt else {
+            guard case .current(let quote, _, _, let audioStart, let audioEnd) = resolution, let recorded = entries[candidate.passage.entry]?.recordedAt else {
                 notes.append(.dropped(candidate.passage.id, resolution))
                 continue
             }
@@ -185,7 +191,6 @@ final class ThreadBuilder {
                 passage: candidate.passage,
                 recordedAt: recorded,
                 eventDates: EventDates.read(in: quote, recordedAt: recorded, calendar: calendar),
-                quote: quote,
                 audioStart: audioStart,
                 audioEnd: audioEnd,
                 links: candidate.links,

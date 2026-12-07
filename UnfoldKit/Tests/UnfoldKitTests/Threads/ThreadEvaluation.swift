@@ -176,13 +176,13 @@ struct ThreadEvaluation {
                 examples += "\n## Example threads: \(variant.name)\n"
                 for id in ["trace-01", "trace-05", "ask-20", "trace-04"] {
                     let q = key.questions.first { $0.id == id }!
-                    examples += Self.render(built[id]!, title: "\(id): \(q.question)", key: q)
+                    examples += Self.render(built[id]!, with: builder, title: "\(id): \(q.question)", key: q)
                 }
                 let juniper = try builder.thread(.question(Self.ambiguity[0].question), options: variant.options)
-                examples += Self.render(juniper, title: "Ambiguity: \(Self.ambiguity[0].question)", key: nil)
+                examples += Self.render(juniper, with: builder, title: "Ambiguity: \(Self.ambiguity[0].question)", key: nil)
                 let con = key.questions.first { $0.id == "con-01" }!
                 if let (seed, _) = Self.seedPassage(for: con, entries: byID) {
-                    examples += Self.render(try builder.thread(.passage(seed), options: variant.options), title: "Started from a passage (con-01 anchor, \(IndexedPassage.id(entry: seed.entry, range: seed.range)))", key: con)
+                    examples += Self.render(try builder.thread(.passage(seed), options: variant.options), with: builder, title: "Started from a passage (con-01 anchor, \(IndexedPassage.id(entry: seed.entry, range: seed.range)))", key: con)
                 }
             }
         }
@@ -349,7 +349,7 @@ struct ThreadEvaluation {
         }
     }
 
-    static func render(_ thread: ThoughtThread, title: String, key: BenchmarkKey.Question?) -> String {
+    static func render(_ thread: ThoughtThread, with builder: ThreadBuilder, title: String, key: BenchmarkKey.Question?) -> String {
         var text = "\n### \(title)\n\n"
         if !thread.notes.isEmpty { text += "Notes: \(thread.notes.map { "\($0)" }.joined(separator: "; "))\n\n" }
         for stop in thread.stops {
@@ -359,7 +359,10 @@ struct ThreadEvaluation {
             if let key {
                 mark = key.evidence.contains { overlaps(stop, $0) } ? " ✓ key passage" : key.relevantEntries.contains(stop.entry) ? " ~ key entry, other passage" : key.decoys.contains { $0.entry == stop.entry } ? " ✗ decoy" : " · not in key"
             }
-            text += "- **\(day(stop.recordedAt))\(event)** `\(stop.passage.id)` audio \(audio)\(mark)\n  > \(stop.quote)\n  \n  Why: \(stop.links.map(describe).joined(separator: "; "))\n"
+            // Words come from the resolver at the moment they're shown.
+            let quote: String
+            if case .current(let words, _, _, _, _) = builder.words(of: stop) { quote = words } else { quote = "(no longer matches the transcript; not shown)" }
+            text += "- **\(day(stop.recordedAt))\(event)** `\(stop.passage.id)` audio \(audio)\(mark)\n  > \(quote)\n  \n  Why: \(stop.links.map(describe).joined(separator: "; "))\n"
         }
         return text
     }
