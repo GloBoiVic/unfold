@@ -114,6 +114,8 @@ nonisolated final class RetrievalIndex {
     /// removed from the full-text index as they're deleted, a second layer
     /// under the scrub. False if this SQLite doesn't support it (before 3.44).
     private(set) var ftsSecureDelete = false
+    /// SQLite's rollback journal mode: "delete" for a file ("memory" for an index kept in memory).
+    private(set) var journalMode = ""
     private var db: OpaquePointer?
     private var removedInTransaction = false
 
@@ -153,7 +155,16 @@ nonisolated final class RetrievalIndex {
             var version: Int32 = 0
             try query("PRAGMA user_version") { version = sqlite3_column_int($0, 0) }
             guard version == 0 || version == Self.schemaVersion else { throw IndexError.schema(version) }
-            // Temporary tables and sorts stay in memory, so no journal text reaches another file.
+            // Old words must not survive in any of the index's files (docs/research/retrieval.md,
+            // "Which files hold the words"). The rollback journal holds original pages only
+            // while a transaction is open; it's deleted at commit, and a crash's leftover
+            // journal is rolled back and deleted when the file is next opened. Never WAL,
+            // whose file keeps old pages after commit.
+            var mode = ""
+            try query("PRAGMA journal_mode = DELETE") { mode = text($0, 0) }
+            guard url == nil || mode == "delete" else { throw IndexError.sqlite("journal mode is \(mode), not delete") }
+            journalMode = mode
+            // Temporary tables, sorts and statement journals stay in memory, so no text reaches another file.
             try exec("""
                 PRAGMA secure_delete = ON;
                 PRAGMA temp_store = MEMORY;

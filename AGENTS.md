@@ -7,7 +7,7 @@ The product owner makes product, scope and consequential risk decisions. Make or
 ## Non-negotiables
 
 - **Unfold never sends anything itself; the user can choose to share an entry.** Sharing is per entry, through the iOS share sheet only. Everything else stays on the device. No network code, no accounts, no analytics, no cloud AI. `scripts/check-privacy.sh` enforces this; never weaken it.
-- **On-device model only.** Use Apple's on-device `SystemLanguageModel` (Foundation Models). Never `PrivateCloudComputeLanguageModel`, never a cloud fallback.
+- **On-device model only.** Use Apple's on-device speech model (`SpeechTranscriber`) for transcription, `SystemLanguageModel` (Foundation Models) for generation, and Apple's on-device Natural Language framework (`NLContextualEmbedding`, with its language detection and tokenizing) for search, and no other models. iOS may download their assets; that must be disclosed in `README.md` before the app requests them. Never `PrivateCloudComputeLanguageModel`, never a cloud model or cloud fallback.
 - **The transcript is the record.** AI output is always labeled as AI and never changes or replaces the transcript.
 - **Existing journals survive every update.** Recordings, transcripts, timestamps, word timings and summaries are never lost to a change.
 - **Fictional data only** in code, tests, fixtures, screenshots and PRs.
