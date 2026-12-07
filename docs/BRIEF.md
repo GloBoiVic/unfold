@@ -48,7 +48,7 @@ Preferred direction for Explore, set 2026-12-06 after reviewing the research (#5
 - Connect (related passages) waits until retrieval quality supports it.
 - Build order, if approved: search, then Thought Threads (following a topic over time in the person's own words, #51), then evidence-backed answers.
 
-The leading search approach (keyword and date search with on-device contextual re-ranking, `docs/research/retrieval.md`) is not approved for production.
+Step 1, Explore search, is approved for production (2026-12-07, #66): the search field in the Explore tab, using keyword and date search with on-device contextual re-ranking (`docs/research/retrieval.md`), and the index and asset rules above. It has no generative AI, Thought Threads or Connect. Everything else in this list still needs approval before it is built.
 
 ## Out of Scope
 
@@ -66,3 +66,4 @@ Automatic classification or labeling of what the person said, themes, intention 
 - 2026-12-05: independent review is reserved for high-risk changes; routine engineering and UI changes need automated checks and the owner's merge only (see `AGENTS.md`).
 - 2026-12-06: after using the simplified app, the product owner approved research into making Unfold more than a place to store entries (#47). "Chat with the journal" is no longer out of scope; whether any form of it ships depends on the research.
 - 2026-12-06: preferred direction for Explore recorded under Research. Production implementation of any part of it needs the product owner's approval.
+- 2026-12-07: after the iPhone validation session (#65), the product owner approved building Step 1, Explore search (#66). Thought Threads and evidence-backed answers are not approved for production; AI answers were not recommended on the current on-device model.
