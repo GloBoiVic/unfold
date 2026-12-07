@@ -147,14 +147,23 @@ This work runs on #58 at `2faa8a6` and gets every word through its `PassageResol
 
 ## Still Needs the iPhone
 
-For the one combined validation session being prepared for #48 and #50, on the owner's iPhone, with a fictional journal only and a build installed only when the owner asks. Running the benchmark there needs a small on-device test runner; nothing is prepared yet.
+The combined session for #48 and #50 ran on the owner's iPhone on 6 December 2026 ([iphone-validation.md](iphone-validation.md)). It ran #48's probe, not this benchmark, so none of the items below was measured with #52's answerer. What the probe showed that bears on them (*measured*, on the owner's iPhone with iOS 27, while other tests ran alongside; details in [apple-on-device.md](apple-on-device.md#on-the-iphone-6-december-2026)):
+
+- **The iPhone has a different model.** It reports "AFM 3 Core", not the Mac's "AFM 3 Core Advanced", with the same 8,192-token context on iOS 27.
+- **It fills structured id fields differently.** In #48's guided answer format, the iPhone's model wrote the entry's date into the entry-id field for 14 of 15 quotes ("e38 2026-04-05") and named the wrong entry at least once. #52's answerer accepts only exact labels it gave (P1, P2, …) and drops the rest. If the iPhone's model decorates labels the same way, most picks would be dropped and the person would get search results instead. That is safe, but it's no answer. This is the first thing to check.
+- **Speed:** first words after 1.8 to 1.9 s with about 1,000 input tokens (Mac 1.2 s), whole answer 3.9 to 4.0 s for up to 120 output tokens. A prewarmed short request took 1.0 s.
+- **Refusals:** on #48's eight sensitive passages, the guided format refused grief under both settings (as on the Mac), and the plain summary with default guardrails also blocked anger.
+
+Still to measure, on the phone, with this benchmark:
 
 1. **Answer speed:** first output and whole answer for quotes-only answers with 800 to 1,000-token prompts, cold and prewarmed (Mac: about 1 s and 2.3 to 2.5 s median).
 2. **Refusals:** the 43 questions once, counting declines (Mac: 1 in 120 requests, on a harmless job question).
 3. **Memory pressure:** the inference process's memory while Unfold is in the foreground, and whether other apps get evicted.
 4. **Recording during an answer:** start a recording while an answer is generating; the recording, Live Activity and later transcription must carry on.
-5. **Airplane Mode:** answers and the search fallback work offline.
-6. **Same answers:** whether the iPhone's model variant gives the same found decisions and quotes as the Mac's ("AFM 3 Core Advanced").
+5. **Airplane Mode:** answers and the search fallback work offline. The 6 December session couldn't test offline: iOS won't launch a reinstalled development build without a network.
+6. **Same answers:** whether the iPhone's model gives the same found decisions and quotes as the Mac's, and especially whether it returns #52's labels exactly (above).
+
+Running this benchmark on the phone needs `EvidenceAnswerEvaluation` to attach its report as the other research tests do; the validation host app (`ValidationHost/`) already compiles it.
 
 ## Recommended Scope
 

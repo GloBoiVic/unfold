@@ -6,13 +6,13 @@ Each finding is marked **Measured** (run on the Mac with the probe described bel
 
 ## Conclusions
 
-1. **Answers that quote the journal are feasible, as long as the quotes carry the answer.** Asked twelve questions with the right entries in front of it, the model's quotes were word-for-word correct every time (19 of 19, none with a wrong entry id). Its own one-sentence answers were less reliable: once it said "forty-five minutes" while quoting "fifty-three minutes", and twice it returned just "You". Show the person's quoted words as the answer and treat any generated sentence as optional and checked. *Measured.*
-2. **The model can only read a small slice of the journal at once.** It holds 8,192 tokens (about 6,000 spoken words, roughly twenty two-minute entries) on the Mac's model, and 4,096 on iOS 26. Every question must start with search inside the app, and only the best passages go to the model. *Measured on Mac; iOS 26 limit documented.*
+1. **Answers that quote the journal are feasible, as long as the quotes carry the answer.** Asked twelve questions with the right entries in front of it, the model's quotes were word-for-word correct every time (19 of 19, none with a wrong entry id). Its own one-sentence answers were less reliable: once it said "forty-five minutes" while quoting "fifty-three minutes", and twice it returned just "You". Show the person's quoted words as the answer and treat any generated sentence as optional and checked. On the owner's iPhone, whose model is "AFM 3 Core", the same structured format put the entry's date into the entry-id field for 14 of 15 quotes and named the wrong entry at least once, so only 1 could be verified automatically; plain text quoted 12 of 12 correctly there. Never trust an id the model writes: match every quote against the transcript. *Measured on Mac and iPhone.*
+2. **The model can only read a small slice of the journal at once.** It holds 8,192 tokens (about 6,000 spoken words, roughly twenty two-minute entries) on the Mac's model and on the owner's iPhone with iOS 27, and 4,096 on iOS 26. Every question must start with search inside the app, and only the best passages go to the model. *Measured on Mac and iPhone; iOS 26 limit documented.*
 3. **Finding the right entries is the hard part.** For questions worded differently from the entry, the best on-device method (Apple's contextual embedding) put a right entry in the top five for 7 of 12 questions. Keyword search managed 5 of 12, and Apple's simpler sentence embedding 2 of 12. That's a small sample, but it shows retrieval (#50) needs real work and testing on the #49 journal. *Measured.*
 4. **Unfold should run the search, not hand it to the model.** With a search tool, the model picked weak keywords and answered 1 of 4 questions correctly. Forced to use the tool, it called it 25 to 97 times in a loop until it ran out of room. *Measured.*
-5. **The model rarely declines ordinary journal content, but not never.** Plain-text summaries of eight sensitive fictional passages (grief, an argument, a health scare, drinking, low mood, anger, intimacy, medication) were all accepted. The structured answer format refused the grief passage, under both safety settings. Any feature must fall back to showing search results when the model declines. *Measured.*
+5. **The model rarely declines ordinary journal content, but not never.** Plain-text summaries of eight sensitive fictional passages (grief, an argument, a health scare, drinking, low mood, anger, intimacy, medication) were all accepted. The structured answer format refused the grief passage, under both safety settings. On the iPhone, the plain summary with default guardrails also declined the anger passage. Any feature must fall back to showing search results when the model declines. *Measured on Mac and iPhone.*
 6. **Keep the search index inside Unfold, not in Spotlight.** Spotlight would show journal text in system Search, outside Unfold's Face ID lock. *Documented; no Spotlight code was written or run.*
-7. **Speed looks acceptable, but the iPhone is untested.** On the Mac (M4 Pro), a short request takes under a second, and the first words of an answer arrive about 2 seconds after a question with five entries attached and 5 seconds with the context two-thirds full. Embedding search takes milliseconds. iPhone numbers are the main open item. *Measured on Mac only.*
+7. **Speed is acceptable on the iPhone, about one and a half times the Mac.** On the owner's iPhone, a prewarmed short request takes 1.0 s, and the first words of an answer arrive about 1.8 s after a question with 1,000 tokens of entries attached, 3.4 s with 2,300 and 5.2 s with 3,500 (Mac: 1.2, 2.2 and 3.2 s). Embedding a passage takes about 20 ms. Other tests ran alongside on the phone, so its numbers are upper bounds. *Measured on Mac and iPhone.*
 8. **iOS 26 can be supported, with a smaller budget.** Everything needed (generation, structured output, tools, embeddings) exists on iOS 26. iOS 27 adds a larger context on some hardware, usage numbers and finer tool control. Design for 4,096 tokens and treat more as a bonus. *Documented.*
 
 ## How It Was Measured
@@ -22,7 +22,7 @@ Each finding is marked **Measured** (run on the Mac with the probe described bel
 - **Data:** the fictional test journal already in the repo (41 entries, 10,007 words, March to April 2026), plus eight short fictional passages written for the refusal test. Twelve questions were deliberately worded differently from the entries (for example "the race" for an entry that says "the ten k").
 - **Settings:** greedy decoding, so repeat runs give identical text. The latency table shows two runs per size. Apart from the very first request of a run (0.85 to 1.3 s, then 0.7 s), repeats agreed within 0.15 s. Three full runs gave the same answers, quotes, refusals and retrieval ranks.
 - **Raw output:** the full report from the final run is in [apple-on-device-probe-output.md](apple-on-device-probe-output.md).
-- **Limits of this evidence:** one Mac, not an iPhone; a 41-entry journal, not years of entries; 12 questions. Treat the numbers as direction, not benchmarks. #50 should repeat the retrieval comparison on the #49 corpus.
+- **Limits of this evidence:** one Mac (the iPhone results are in [On the iPhone](#on-the-iphone-6-december-2026)); a 41-entry journal, not years of entries; 12 questions. Treat the numbers as direction, not benchmarks. #50 should repeat the retrieval comparison on the #49 corpus.
 
 To reproduce:
 
@@ -95,7 +95,7 @@ Each of the twelve questions got its right entries plus three unrelated short en
 
 What this means:
 
-- **Guided generation is the better format.** Asking for a typed answer (`@Generable` struct with `found`, `answer` and up to three quotes) produced more and better evidence than asking for a text format and parsing it. Plain text often left quotes out or broke the requested format.
+- **Guided generation is the better format.** Asking for a typed answer (`@Generable` struct with `found`, `answer` and up to three quotes) produced more and better evidence than asking for a text format and parsing it. Plain text often left quotes out or broke the requested format. That held on the Mac; on the owner's iPhone, plain text did better (see [On the iPhone](#on-the-iphone-6-december-2026)).
 - **Quotes can be trusted once checked; sentences can't.** Verbatim quoting was perfect here, and `QuoteLocator` can reject any quote that isn't. The model's own sentence sometimes contradicted its quotes, copied whole quotes into the answer, or collapsed to "You". A cheap check (numbers and names in the sentence must appear in the quoted text) caught the one wrong number.
 - **"Not found" works, but its quotes need filtering.** The model said both unanswerable questions weren't answered, but once still attached an unrelated quote. When `found` is false, Unfold should show no quotes.
 - **One miss was retrieval-shaped.** "Did the work project finally get approved?" failed in both formats: the entry says "the sign-off happened", and the model didn't connect "approved" with "sign-off".
@@ -230,18 +230,44 @@ Fallbacks to design for:
 - Fit within 4,096 tokens: about 170 for instructions, 220 for the format, about 300 for the answer, the rest for passages (roughly eight two-minute entries).
 - Fall back to the ranked passages whenever the model is unavailable, declines, overflows or fails the checks. Don't use tool calling or `required` tool mode.
 
-## Still Needs the iPhone
+## On the iPhone (6 December 2026)
 
-These can't be measured on the Mac. They need the owner's iPhone (a build installed only when the owner asks) and fictional data:
+The probe ran on the owner's iPhone (iOS 27) through the validation host app ([iphone-validation.md](iphone-validation.md)), with fictional data only, network on and the phone not charging. Report: [iphone-validation/online/OnDeviceCapabilityProbe-probe-0.md](iphone-validation/online/OnDeviceCapabilityProbe-probe-0.md). Swift Testing ran #50's retrieval tests at the same time, so the speeds below are upper bounds. Everything here is *measured* on the phone unless marked.
 
-1. Which model variant ("AFM 3 Core" or "AFM 3 Core Advanced") and context size (`contextSize`) the owner's iPhone reports on iOS 27, and what an iOS 26 device reports.
-2. Time to first words and total time for quote answers at 1,000, 2,000 and 3,500 input tokens, cold and prewarmed.
-3. Embedding speed and memory on the iPhone, and the time to index a multi-year fictional journal.
-4. Whether `NLContextualEmbedding` assets are already present, and what happens on first use in Airplane Mode.
-5. Refusal behavior with the same fictional passages, in case the iPhone model differs.
-6. Battery and heat during a long indexing run.
+| | Mac (M4 Pro) | iPhone |
+| --- | --- | --- |
+| Model variant | AFM 3 Core Advanced | **AFM 3 Core** |
+| Context size | 8,192 | 8,192, exact (8,058 input tokens worked, 8,473 failed) |
+| Capabilities | guided generation, tool calling, vision; no reasoning | the same |
+| Languages | 24 | the same 24 |
 
-The session that measures these, together with #50's open items, is prepared in [iphone-validation.md](iphone-validation.md).
+Speed, streaming, greedy, answer capped at 120 tokens (two runs on the iPhone):
+
+| Input tokens | First words: Mac | First words: iPhone | Whole answer: Mac | Whole answer: iPhone |
+| --- | --- | --- | --- | --- |
+| 266 | 0.7 s | 1.1 to 2.0 s | 0.8 s | 2.3 to 3.3 s |
+| 1,075 | 1.2 s | 1.8 to 1.9 s | 1.9 s | 3.9 to 4.0 s |
+| 2,280 | 2.2 s | 3.3 to 3.4 s | 4.5 s | 5.7 to 5.8 s |
+| 3,494 | 3.2 s | 5.2 s | 5.4 s | 7.1 s |
+| 4,333 | 4.9 s | 7.5 to 7.6 s | 8.6 s | 10.8 to 10.9 s |
+
+A prewarmed short request took 1.0 s (Mac 0.6 s). Text arrived at 36 to 67 tokens per second.
+
+- **Answers with quotes:** the guided format found the expected fact in its quotes for 9 of 12 questions (Mac 11). But in 14 of 15 quotes the model wrote the entry's date into the id field ("e38 2026-04-05"), and at least one named the wrong entry, so the word-for-word check could confirm only 1 of 15 (Mac 19 of 19). Plain text with permissive guardrails did better on the phone: the fact in the quotes for 10 of 12, and 12 of 12 quotes word for word from the right entry. Both formats marked the two unanswerable questions "not found" with no quotes. So the Mac's conclusion that guided generation is the better format doesn't hold on this iPhone. Whatever the format, Unfold must find each quote in the transcript itself.
+- **Following a topic:** sleep gave 5 dated points and the boat savings 3, all word for word, with no wrong ids. That's better than on the Mac.
+- **Tool calling:** the same as on the Mac. With the tool allowed, 1 of 4 answers had the expected fact. With the tool required, the model called it 22 to 32 times and overflowed the context every time.
+- **Refusals:** the guided format refused the grief passage under both settings, as on the Mac. The plain summary with default guardrails also blocked the anger passage (`guardrailViolation`); with permissive guardrails it accepted all eight. That's 1 decline in 8 per setting, except plain permissive, which had none.
+- **Finding the right entries:** the embedding methods ranked exactly as on the Mac (contextual embedding: a right entry in the top five for 7 of 12, mean reciprocal rank 0.40). Model query expansion was a little worse (0.21 against 0.29), as expected from a different model.
+- **Embeddings and memory:** the contextual embedding loaded in 0.06 s and embedded the 181 passages in 3.9 s (about 21 ms each; Mac about 15 ms). The test process grew from 31 MB to 59 MB, with a 75 MB peak across the whole run. Its assets were already on the phone.
+- **Battery and heat:** 60% to 55% over the 19-minute run (the probe and #50's tests together); the thermal state went from nominal to "fair". The phone felt warm, with no warning.
+
+### Still Needs the iPhone
+
+1. **An iOS 26 device** for the 4,096-token budget and its variant. None is available. *Documented only.*
+2. **First use in Airplane Mode.** It couldn't run, because iOS won't launch a reinstalled development build while offline ([iphone-validation.md](iphone-validation.md#the-session-6-december-2026)). The embedding assets were already present, so the missing-assets case can't be reproduced on this phone.
+3. **The model's own memory** (a system process) and its pressure on other apps. An app can't measure it.
+4. **Speeds with nothing else running.** Run the probe on its own.
+5. **Battery over a longer run** of one kind of work. This run used 5% in 19 minutes of mixed model and indexing work.
 
 ## Sources
 
