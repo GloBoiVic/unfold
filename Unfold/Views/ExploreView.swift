@@ -26,7 +26,8 @@ struct ExploreView: View {
     @Query(filter: #Predicate<Entry> { $0.statusRaw == "transcribed" }, sort: \Entry.createdAt)
     private var transcribed: [Entry]
 
-    @State private var query = ""
+    /// The search field's text; the field itself belongs to the tab view.
+    let query: String
     @State private var scope = SearchScope.allTime
     @State private var results: SearchResults?
     @State private var failed = false
@@ -57,15 +58,15 @@ struct ExploreView: View {
                     }
                 }
         }
-        .searchable(text: $query, prompt: "Search your entries")
         .task(id: SearchKey(question: question, scope: scope, indexReady: search.indexState == .ready,
                             meaningReady: search.meaning == .ready, entries: transcribed.count)) {
             await runSearch()
         }
         .task {
             // Ask iOS for Apple's language files when the person first opens Explore, not before.
-            let locale = await SpeechAnalyzerTranscriber.supportedLocale()
-            await search.prepareMeaning(language: locale.flatMap(ExploreSearch.language(for:)))
+            // The journal's language is the one Unfold transcribes in.
+            let locale = await SpeechAnalyzerTranscriber.supportedLocale() ?? .current
+            await search.prepareMeaning(language: ExploreSearch.language(for: locale))
         }
         .sheet(isPresented: $choosingScope) {
             ScopeSheet(scope: $scope, dates: transcribed.map(\.createdAt))
