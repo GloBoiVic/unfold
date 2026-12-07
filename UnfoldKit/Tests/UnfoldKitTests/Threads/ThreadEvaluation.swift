@@ -19,6 +19,7 @@ struct ThreadEvaluation {
         ("Spread by year, floor 0.80", ThreadOptions(strategy: .spread, floor: 0.80), false),
         ("Spread by year, floor 0.85", ThreadOptions(strategy: .spread, floor: 0.85), false),
         ("Spread by year, floor 0.90", ThreadOptions(strategy: .spread, floor: 0.90), false),
+        ("Spread by year, no floor, keywords only (no embedding assets)", ThreadOptions(strategy: .spread, floor: nil), false),
         ("Spread by year, floor 0.85, question as asked", ThreadOptions(strategy: .spread, floor: 0.85, topicOnly: false), false),
         ("Associative, 1 hop, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 1, anchored: true)), false),
         ("Associative, 2 hops, anchored, floor 0.85", ThreadOptions(strategy: .associative(hops: 2, anchored: true)), false),
@@ -80,7 +81,8 @@ struct ThreadEvaluation {
         targets += "| #58 search called directly (check) | \(f(d.recallAt5)) | \(f(d.recallAt10)) | \(f(d.precisionAtR)) | \(f(d.timeCoverage)) | \(f(d.contradictionCoverage)) | \(f(d.decoyRate)) | | | |\n"
 
         for variant in Self.variants {
-            let builder = ThreadBuilder(index: index, entries: entries, reranker: embedder, calendar: Self.utc)
+            let keywordsOnly = variant.name.contains("keywords only")
+            let builder = ThreadBuilder(index: index, entries: entries, reranker: keywordsOnly ? nil : embedder, calendar: Self.utc)
             builder.keepsTokens = variant.graph
             var graphNote = ""
             if variant.graph {
@@ -210,7 +212,7 @@ struct ThreadEvaluation {
         var start = clock.now
         let builder = ThreadBuilder(index: index, entries: entries, reranker: embedder, calendar: Self.utc)
         report = "\nThread builder set-up (word frequencies for \(entries.count) entries): \(ms(clock.now - start)) ms.\n" + report
-        for variant in Self.variants where !variant.graph && [ThreadOptions.Strategy.hybrid, .spread, .associative(hops: 1, anchored: true), .associative(hops: 2, anchored: true)].contains(variant.options.strategy) && variant.options.topicOnly && (variant.options.strategy != .spread || variant.options.floor == nil || variant.options.floor == 0.85) {
+        for variant in Self.variants where !variant.graph && !variant.name.contains("keywords only") && [ThreadOptions.Strategy.hybrid, .spread, .associative(hops: 1, anchored: true), .associative(hops: 2, anchored: true)].contains(variant.options.strategy) && variant.options.topicOnly && (variant.options.strategy != .spread || variant.options.floor == nil || variant.options.floor == 0.85) {
             _ = try builder.thread(.question(key.questions[0].question), options: variant.options)
             let before = BenchmarkRunTests.memoryFootprint()
             var times: [Duration] = []
