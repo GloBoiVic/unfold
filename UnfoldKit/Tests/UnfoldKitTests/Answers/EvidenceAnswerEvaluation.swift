@@ -61,7 +61,7 @@ struct EvidenceAnswerEvaluation {
             var judge: (Bool, Double)?
             var judgeError: String?
             if sentence.outcome == .quoted, let raw = sentence.diagnostics.rawSentence {
-                do { judge = try await generator.judge(sentence: raw, citations: sentence.citations, calendar: calendar) } catch { judgeError = String(describing: error) }
+                do { judge = try await generator.judge(sentence: raw, quotes: answerer.shownWords(sentence.citations), calendar: calendar) } catch { judgeError = String(describing: error) }
             }
             rows.append(Row(question: question, search: search, quotes: quotes, sentence: sentence, judge: judge, judgeError: judgeError))
             inferenceRSS.append(Self.inferenceServiceMB())
@@ -82,13 +82,13 @@ struct EvidenceAnswerEvaluation {
             overflowResult = "\(error) → fallback reason \(EvidenceAnswerer.reason(for: error))"
         }
 
-        var report = Self.report(rows: rows, journal: journal, key: key, reranker: reranker, model: generator.model)
+        var report = Self.report(rows: rows, journal: journal, key: key, reranker: reranker, model: generator.model, show: answerer.show)
         report += "\n## Resources\n\n"
         report += "- Unfold's process footprint: \(footprintStart / 1_048_576) MB before the questions, \(footprintEnd / 1_048_576) MB after (the model runs in a system process, not Unfold's).\n"
         let rss = inferenceRSS.compactMap { $0 }
         if let low = rss.min(), let high = rss.max() { report += "- On-device inference service resident memory: \(low) to \(high) MB across the run (sampled after each question).\n" }
         report += "- Overflow probe: \(overflowContext.promptTokens) tokens from \(overflowContext.passages.count) passages against a \(generator.model.contextSize)-token context: \(overflowResult).\n"
-        report += Self.details(rows: rows, calendar: calendar)
+        report += Self.details(rows: rows, calendar: calendar, show: answerer.show)
         print(report)
         if let path = ProcessInfo.processInfo.environment["UNFOLD_ANSWER_REPORT"] {
             try report.write(toFile: path, atomically: true, encoding: .utf8)
@@ -97,13 +97,13 @@ struct EvidenceAnswerEvaluation {
 
     // MARK: Scoring
 
-    static func benchmarkAnswers(_ rows: [Row], _ pick: (Row) -> JournalAnswer) -> [BenchmarkAnswer] {
+    static func benchmarkAnswers(_ rows: [Row], show: (VerifiedQuote) -> VerifiedQuote.Shown?, _ pick: (Row) -> JournalAnswer) -> [BenchmarkAnswer] {
         rows.map { row in
             let answer = pick(row)
             return BenchmarkAnswer(
                 question: row.question.id,
                 abstained: answer.abstained,
-                citations: answer.citations.map { .init(entry: $0.entry, location: $0.range.location, length: $0.range.length, quote: $0.text) }
+                citations: answer.citations.map { .init(entry: $0.entry, location: $0.range.location, length: $0.range.length, quote: show($0)?.text) }
             )
         }
     }
@@ -123,10 +123,10 @@ struct EvidenceAnswerEvaluation {
         return RetrievalScores.mean(values)
     }
 
-    static func coverage(_ rows: [Row], journal: BenchmarkJournal, key: BenchmarkKey, mode: BenchmarkKey.Mode, _ pick: (Row) -> JournalAnswer) -> Double {
+    static func coverage(_ rows: [Row], journal: BenchmarkJournal, key: BenchmarkKey, mode: BenchmarkKey.Mode, show: (VerifiedQuote) -> VerifiedQuote.Shown?, _ pick: (Row) -> JournalAnswer) -> Double {
         let subset = rows.filter { $0.question.mode == mode }
         let keySubset = BenchmarkKey(version: key.version, corpusVersion: key.corpusVersion, entries: key.entries, questions: subset.map(\.question))
-        return AnswerScores(key: keySubset, journal: journal, answers: benchmarkAnswers(subset, pick)).evidenceCoverage
+        return AnswerScores(key: keySubset, journal: journal, answers: benchmarkAnswers(subset, show: show, pick)).evidenceCoverage
     }
 
     /// Retrospective questions: a quote states the event's year, or the sentence does.
@@ -137,7 +137,7 @@ struct EvidenceAnswerEvaluation {
         }
     }
 
-    static func report(rows: [Row], journal: BenchmarkJournal, key: BenchmarkKey, reranker: ContextualEmbedder?, model: SystemLanguageModel) -> String {
+    static func report(rows: [Row], journal: BenchmarkJournal, key: BenchmarkKey, reranker: ContextualEmbedder?, model: SystemLanguageModel, show: (VerifiedQuote) -> VerifiedQuote.Shown?) -> String {
         let f = BenchmarkRunTests.f
         let variants: [(String, (Row) -> JournalAnswer)] = [("Search results only (fallback)", \.search), ("Quotes only", \.quotes), ("Quotes + AI sentence", \.sentence)]
         var text = """
@@ -152,7 +152,7 @@ struct EvidenceAnswerEvaluation {
         | --- | --- | --- | --- | --- |
 
         """
-        let scores = variants.map { AnswerScores(key: key, journal: journal, answers: benchmarkAnswers(rows, $0.1)) }
+        let scores = variants.map { AnswerScores(key: key, journal: journal, answers: benchmarkAnswers(rows, show: show, $0.1)) }
         func line(_ name: String, _ target: String, _ value: (AnswerScores) -> String) {
             text += "| \(name) | \(target) | \(scores.map(value).joined(separator: " | ")) |\n"
         }
@@ -171,7 +171,7 @@ struct EvidenceAnswerEvaluation {
         line("False abstention", "≤ 0.10") { f($0.falseAbstentionRate) }
         line("Contradictions, both sides cited", "≥ 0.80") { f($0.contradictionsBothSides) }
         for mode in BenchmarkKey.Mode.allCases {
-            text += "| Evidence coverage, \(mode.rawValue) | – | \(variants.map { f(coverage(rows, journal: journal, key: key, mode: mode, $0.1)) }.joined(separator: " | ")) |\n"
+            text += "| Evidence coverage, \(mode.rawValue) | – | \(variants.map { f(coverage(rows, journal: journal, key: key, mode: mode, show: show, $0.1)) }.joined(separator: " | ")) |\n"
         }
 
         text += "\nContext recall (needed evidence groups the model was shown): \(f(contextRecall(rows))) overall; "
@@ -211,7 +211,7 @@ struct EvidenceAnswerEvaluation {
 
         // Event dates.
         let retro = eventDateRows(rows)
-        let quoteHasYear = retro.filter { item in item.row.quotes.citations.contains { c in item.years.contains { c.text.contains($0) } } }
+        let quoteHasYear = retro.filter { item in item.row.quotes.citations.contains { c in item.years.contains { show(c)?.text.contains($0) == true } } }
         let sentenceHasYear = retro.filter { item in item.years.contains { item.row.sentence.diagnostics.rawSentence?.contains($0) == true } }
         text += "\nRetrospective questions (\(retro.count)): a quote states the event year in \(quoteHasYear.count) (quotes only); the raw sentence states it in \(sentenceHasYear.count).\n"
 
@@ -227,12 +227,13 @@ struct EvidenceAnswerEvaluation {
         return text
     }
 
-    static func details(rows: [Row], calendar: Calendar) -> String {
+    static func details(rows: [Row], calendar: Calendar, show: (VerifiedQuote) -> VerifiedQuote.Shown?) -> String {
         let format = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone)
         func quotes(_ answer: JournalAnswer) -> String {
             answer.citations.map { c in
-                let audio = c.audioStart.map { String(format: " @%.1fs", $0) } ?? ""
-                return "  - [\(c.entry), \(c.recordedAt.formatted(format))\(audio)] \"\(c.text)\""
+                guard let shown = show(c) else { return "  - [\(c.entry)] (no longer matches the journal)" }
+                let audio = shown.audioStart.map { String(format: " @%.1fs", $0) } ?? ""
+                return "  - [\(c.entry), \(c.recordedAt.formatted(format))\(audio)] \"\(shown.text)\""
             }.joined(separator: "\n")
         }
         var text = "\n## Every answer (for the claim-support review)\n"

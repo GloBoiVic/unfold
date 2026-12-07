@@ -21,13 +21,17 @@ struct EvidenceAnswerTests {
         let answer = await answerer.answer("When did I use beeswax?", style: .quotesOnly)
         #expect(answer.outcome == .quoted)
         let quote = try #require(answer.citations.first)
-        #expect(quote.text == "Then I waxed them with beeswax")
+        let shown = try #require(answerer.show(quote))
+        #expect(shown.text == "Then I waxed them with beeswax")
+        #expect(shown.context.contains("Then I waxed them with beeswax"))
+        // The answer keeps a reference and fingerprints, never the words themselves.
+        #expect(!String(describing: answer.citations).lowercased().contains("beeswax"))
         #expect(quote.entry == "e1")
         #expect(quote.recordedAt == Self.entries[0].recordedAt)
         #expect(quote.passageID.hasPrefix("e1@"))
         // Words are half a second apart; "Then" is the sixth word.
-        #expect(quote.audioStart == 2.5)
-        #expect(quote.audioEnd == 5.4)
+        #expect(shown.audioStart == 2.5)
+        #expect(shown.audioEnd == 5.4)
     }
 
     @Test("A label the model invented is rejected; with nothing verified, search results are shown instead")
@@ -58,7 +62,7 @@ struct EvidenceAnswerTests {
         // Both picks land in e1: the exact words, and the whole passage that contains them (shown once).
         #expect(answer.citations.count == 1)
         #expect(answer.citations.first?.entry == "e1")
-        #expect(answer.citations.first?.text.contains("Then I waxed them with beeswax") == true)
+        #expect(answer.citations.first.flatMap(answerer.show)?.text.contains("Then I waxed them with beeswax") == true)
     }
 
     // MARK: Stale passages
@@ -98,7 +102,7 @@ struct EvidenceAnswerTests {
         let packed = try #require(context.passages.first { $0.passage.entry == "e1" })
         let reply = GeneratedReply(reply: ModelReply(found: true, quotes: [QuotePick(label: packed.label, words: "Then I waxed them with beeswax")]), totalSeconds: 0)
         let shown = answerer.assemble(reply, context: context, style: .quotesOnly, hits: hits, diagnostics: AnswerDiagnostics())
-        #expect(shown.citations.first?.audioStart == 2.5)
+        #expect(shown.citations.first.flatMap(answerer.show)?.audioStart == 2.5)
 
         // Same words, spoken a second later.
         let shifted = entries[0].timings.map { WordTiming(range: $0.range, start: $0.start + 1, end: $0.end + 1) }
@@ -118,7 +122,7 @@ struct EvidenceAnswerTests {
             question: "beeswax allotment", hits: hits, lookup: { id in entries.first { $0.id == id } }, overheadTokens: 0,
             limits: PackingLimits(), calendar: Self.utc, count: EvidenceAnswerer.estimateTokens
         )
-        let picks = context.passages.map { QuotePick(label: $0.label, words: $0.text) }
+        let picks = context.passages.map { QuotePick(label: $0.label, words: Self.words($0)) }
         let reply = GeneratedReply(reply: ModelReply(found: true, quotes: picks, sentence: "You waxed drawers and planted beans."), totalSeconds: 0)
         let shown = answerer.assemble(reply, context: context, style: .quotesAndSentence, hits: hits, diagnostics: AnswerDiagnostics())
         #expect(Set(shown.citations.map(\.entry)) == ["e1", "e2"])
@@ -146,7 +150,7 @@ struct EvidenceAnswerTests {
     @Test("Not found shows no quotes and says what was searched, never that the journal lacks it")
     func notFoundNamesTheScope() async throws {
         let (answerer, _) = try Self.answerer { context, _ in
-            ModelReply(found: false, quotes: [QuotePick(label: context.passages[0].label, words: context.passages[0].text)], sentence: "You never went.")
+            ModelReply(found: false, quotes: [QuotePick(label: context.passages[0].label, words: Self.words(context.passages[0]))], sentence: "You never went.")
         }
         let answer = await answerer.answer("When did I go to the beeswax festival?", style: .quotesAndSentence)
         #expect(answer.outcome == .notFound)
@@ -172,19 +176,14 @@ struct EvidenceAnswerTests {
 
     @Test("The AI sentence is shown only when its numbers, dates and names are in the quotes")
     func sentenceIsChecked() throws {
-        let text = "Theo just lent me eight hundred pounds to cover it"
-        let quote = VerifiedQuote(
-            passageID: "m1@0+50", recordedAt: Self.date(2023, 6, 14),
-            reference: Citation(entry: "m1", range: QuoteRange(location: 0, length: 50), quote: text, textFingerprint: "", timingFingerprint: ""),
-            audioStart: nil, audioEnd: nil
-        )
-        #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds in June 2023.", citations: [quote], calendar: Self.utc).isEmpty)
-        #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds on the 14th.", citations: [quote], calendar: Self.utc).isEmpty)
-        #expect(SentenceCheck.problems(in: "Theo lent you five hundred pounds.", citations: [quote], calendar: Self.utc) == ["five"])
-        #expect(SentenceCheck.problems(in: "Marta lent you eight hundred pounds.", citations: [quote], calendar: Self.utc) == ["Marta"])
-        #expect(SentenceCheck.problems(in: "Theo lent you the money in 2024.", citations: [quote], calendar: Self.utc) == ["2024"])
-        #expect(SentenceCheck.problems(in: "Theo's loan was eight hundred pounds.", citations: [quote], calendar: Self.utc).isEmpty)
-        #expect(SentenceCheck.problems(in: "You", citations: [quote], calendar: Self.utc) == ["too short to be an answer"])
+        let quote = [(words: "Theo just lent me eight hundred pounds to cover it", recordedAt: Self.date(2023, 6, 14))]
+        #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds in June 2023.", quotes: quote, calendar: Self.utc).isEmpty)
+        #expect(SentenceCheck.problems(in: "Theo lent you eight hundred pounds on the 14th.", quotes: quote, calendar: Self.utc).isEmpty)
+        #expect(SentenceCheck.problems(in: "Theo lent you five hundred pounds.", quotes: quote, calendar: Self.utc) == ["five"])
+        #expect(SentenceCheck.problems(in: "Marta lent you eight hundred pounds.", quotes: quote, calendar: Self.utc) == ["Marta"])
+        #expect(SentenceCheck.problems(in: "Theo lent you the money in 2024.", quotes: quote, calendar: Self.utc) == ["2024"])
+        #expect(SentenceCheck.problems(in: "Theo's loan was eight hundred pounds.", quotes: quote, calendar: Self.utc).isEmpty)
+        #expect(SentenceCheck.problems(in: "You", quotes: quote, calendar: Self.utc) == ["too short to be an answer"])
     }
 
     @Test("A sentence that fails its check is withheld; the verified quotes still show")
@@ -203,7 +202,7 @@ struct EvidenceAnswerTests {
     @Test("Quotes only never shows AI text")
     func quotesOnlyHasNoSentence() async throws {
         let (answerer, _) = try Self.answerer { context, _ in
-            ModelReply(found: true, quotes: [QuotePick(label: context.passages[0].label, words: context.passages[0].text)], sentence: "You waxed them.")
+            ModelReply(found: true, quotes: [QuotePick(label: context.passages[0].label, words: Self.words(context.passages[0]))], sentence: "You waxed them.")
         }
         let answer = await answerer.answer("beeswax", style: .quotesOnly)
         #expect(answer.outcome == .quoted)
@@ -240,7 +239,7 @@ struct EvidenceAnswerTests {
         let noModel = EvidenceAnswerer(index: index, reranker: nil, generator: nil, calendar: Self.utc) { id in Self.entries.first { $0.id == id } }
         let plain = await noModel.answer("beeswax", style: .quotesOnly)
         #expect(plain.outcome == .searchResults(.modelUnavailable("Answers need Apple Intelligence.")))
-        #expect(plain.citations.first?.text.contains("beeswax") == true)
+        #expect(plain.citations.first.flatMap(noModel.show)?.text.contains("beeswax") == true)
     }
 
     // MARK: Context limits
@@ -264,8 +263,9 @@ struct EvidenceAnswerTests {
             #expect(context.prompt.hasSuffix("Question: How did I feel about my job?"))
             for packed in context.passages {
                 let entry = try #require(lookup(packed.passage.entry))
-                #expect(QuoteLocator(entry.transcript).substring(packed.passage.range) == packed.text)
-                #expect(context.prompt.contains("[\(packed.label)] \(packed.text)\n"))
+                let words = try #require(ContextPacker.words(of: packed.passage, in: entry))
+                #expect(QuoteLocator(entry.transcript).substring(packed.passage.range) == words)
+                #expect(context.prompt.contains("[\(packed.label)] \(words)\n"))
             }
             if budget == 700 { #expect(context.passages.count < 10) }
         }
@@ -291,7 +291,7 @@ struct EvidenceAnswerTests {
         let answerer = EvidenceAnswerer(index: index, reranker: nil, generator: generator, calendar: Self.utc) { id in input.first { $0.id == id } }
         let failed = await answerer.answer("beeswax", style: .quotesAndSentence)
         #expect(failed.outcome == .searchResults(.failed(String(describing: TestFailure()))))
-        generator.onGenerate = { context, _ in ModelReply(found: true, quotes: [QuotePick(label: context.passages[0].label, words: context.passages[0].text)], sentence: "You waxed them.") }
+        generator.onGenerate = { context, _ in ModelReply(found: true, quotes: [QuotePick(label: context.passages[0].label, words: Self.words(context.passages[0]))], sentence: "You waxed them.") }
         let answered = await answerer.answer("beeswax", style: .quotesAndSentence)
         #expect(answered.outcome == .quoted)
 
@@ -313,6 +313,11 @@ struct EvidenceAnswerTests {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar
     }()
+
+    /// The words of a packed passage in the original fixture entries, through the resolver.
+    static func words(_ packed: PackedPassage) -> String {
+        ContextPacker.words(of: packed.passage, in: entries.first { $0.id == packed.passage.entry }) ?? ""
+    }
 
     static func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
         utc.date(from: DateComponents(year: year, month: month, day: day))!

@@ -76,38 +76,44 @@ enum FallbackReason: Equatable, Sendable {
     }
 }
 
-/// A quote as shown: words `PassageResolver` read from the transcript, never
-/// the model's, with the reference that lets it be checked again later.
+/// A quote in an answer. It holds no words: only #58's `Citation` (entry,
+/// range and fingerprints of the quote, transcript and timings). Every word
+/// shown, and its audio position, comes from `PassageResolver` when shown,
+/// so a quote can never outlive or differ from the journal.
 struct VerifiedQuote: Equatable, Sendable {
     let passageID: String
     let recordedAt: Date
-    /// #58's reference: entry, range, quote and the fingerprints it was made from.
     let reference: Citation
-    /// Where the quoted words are in the recording; nil without word timings.
-    let audioStart: TimeInterval?
-    let audioEnd: TimeInterval?
 
     var entry: String { reference.entry }
-    /// The quoted words in the transcript's UTF-16 units.
+    /// The quoted words' place in the transcript's UTF-16 units.
     var range: QuoteRange { reference.range }
-    var text: String { reference.quote }
 
-    /// Resolves the passage, or a narrower range inside it, against the entry as it is now.
-    /// Nil when the entry is gone or its words or timings changed since the passage was indexed.
-    static func resolve(_ passage: IndexedPassage, range: QuoteRange? = nil, in entry: IndexableEntry?) -> VerifiedQuote? {
-        guard case .current(let passageText, _, _, _) = PassageResolver.resolve(passage, in: entry), let entry else { return nil }
-        let range = range ?? passage.range
-        guard let words = QuoteLocator(entry.transcript).substring(range), passage.range.location <= range.location,
-              range.end <= passage.range.end, passageText.contains(words) else { return nil }
-        let reference = Citation(entry: passage.entry, range: range, quote: words, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint)
-        guard case .current(_, _, let start, let end) = PassageResolver.resolve(reference, in: entry) else { return nil }
-        return VerifiedQuote(passageID: passage.id, recordedAt: entry.recordedAt, reference: reference, audioStart: start, audioEnd: end)
+    /// What the person sees: the words, the sentence either side, and where to play from.
+    struct Shown: Equatable, Sendable {
+        let text: String
+        let context: String
+        let audioStart: TimeInterval?
+        let audioEnd: TimeInterval?
     }
 
-    /// Whether a quote already shown is still exactly what the journal says.
-    func isCurrent(in entry: IndexableEntry?) -> Bool {
-        if case .current = PassageResolver.resolve(reference, in: entry) { return true }
-        return false
+    /// The passage, or a narrower range inside it, as a quote. Nil when the
+    /// entry is gone or its words or timings changed since the passage was indexed.
+    static func make(_ passage: IndexedPassage, range: QuoteRange? = nil, in entry: IndexableEntry?) -> VerifiedQuote? {
+        guard let entry, let passageWords = ContextPacker.words(of: passage, in: entry) else { return nil }
+        let range = range ?? passage.range
+        guard passage.range.location <= range.location, range.end <= passage.range.end,
+              let words = QuoteLocator(passageWords).substring(QuoteRange(location: range.location - passage.range.location, length: range.length))
+        else { return nil }
+        let reference = Citation(entry: passage.entry, range: range, quoteFingerprint: Fingerprint.quote(words), textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint)
+        let quote = VerifiedQuote(passageID: passage.id, recordedAt: entry.recordedAt, reference: reference)
+        return quote.shown(in: entry) == nil ? nil : quote
+    }
+
+    /// The words to show now, through the resolver; nil once the journal changed.
+    func shown(in entry: IndexableEntry?) -> Shown? {
+        guard case .current(let text, let context, _, let start, let end) = PassageResolver.resolve(reference, in: entry) else { return nil }
+        return Shown(text: text, context: context, audioStart: start, audioEnd: end)
     }
 }
 
@@ -167,8 +173,6 @@ struct PackedPassage: Sendable {
     /// Short label the model cites ("P3"); Unfold maps it back to the passage.
     let label: String
     let passage: IndexedPassage
-    /// The words the model was shown, read through `PassageResolver`.
-    let text: String
     let recordedAt: Date
 }
 
@@ -213,7 +217,7 @@ enum ContextPacker {
         for hit in hits.prefix(limits.entries) {
             guard let entry = lookup(hit.entry) else { continue }
             // Only passages that still match the journal reach the model (#58's resolver).
-            let chosen = hit.passages.filter { VerifiedQuote.resolve($0, in: entry) != nil }
+            let chosen = hit.passages.filter { words(of: $0, in: entry) != nil }
                 .prefix(limits.passagesPerEntry).sorted { $0.range.location < $1.range.location }
             guard !chosen.isEmpty else { continue }
             blocks.append((entry, Array(chosen)))
@@ -262,8 +266,9 @@ enum ContextPacker {
             lines.append("Entry recorded \(block.entry.recordedAt.formatted(format))")
             for passage in block.passages {
                 let label = "P\(packed.count + 1)"
-                let text = VerifiedQuote.resolve(passage, in: block.entry)?.text ?? ""
-                packed.append(PackedPassage(label: label, passage: passage, text: text, recordedAt: block.entry.recordedAt))
+                // The prompt is the only place passage words are put together, and it isn't kept.
+                let text = words(of: passage, in: block.entry) ?? ""
+                packed.append(PackedPassage(label: label, passage: passage, recordedAt: block.entry.recordedAt))
                 lines.append("[\(label)] \(text)")
             }
         }
@@ -271,6 +276,12 @@ enum ContextPacker {
         lines.append("")
         lines.append("Question: \(question)")
         return (lines.joined(separator: "\n"), packed)
+    }
+
+    /// A passage's words, only while it still matches the journal.
+    static func words(of passage: IndexedPassage, in entry: IndexableEntry?) -> String? {
+        guard case .current(let text, _, _, _, _) = PassageResolver.resolve(passage, in: entry) else { return nil }
+        return text
     }
 }
 
@@ -328,16 +339,17 @@ enum QuoteVerifier {
                 diagnostics.inventedLabels.append(pick.label)
                 continue
             }
-            var narrowed = locate(pick.words, in: packed)
-            if narrowed == nil, let other = context.passages.first(where: { locate(pick.words, in: $0) != nil }) {
+            func locate(_ candidate: PackedPassage) -> QuoteRange? { Self.locate(pick.words, in: candidate, entry: lookup(candidate.passage.entry)) }
+            var narrowed = locate(packed)
+            if narrowed == nil, let other = context.passages.first(where: { locate($0) != nil }) {
                 // The words are real, word for word, but in another passage: cite where they are.
                 packed = other
-                narrowed = locate(pick.words, in: other)
+                narrowed = locate(other)
                 diagnostics.relabeled += 1
             } else if narrowed == nil {
                 diagnostics.widened += 1
             }
-            guard let quote = VerifiedQuote.resolve(packed.passage, range: narrowed, in: lookup(packed.passage.entry)) else {
+            guard let quote = VerifiedQuote.make(packed.passage, range: narrowed, in: lookup(packed.passage.entry)) else {
                 diagnostics.rejectedStale.append(packed.passage.id)
                 continue
             }
@@ -352,10 +364,9 @@ enum QuoteVerifier {
     }
 
     /// The model's words inside the passage, word for word, at least `minimumWords` long.
-    static func locate(_ words: String, in packed: PackedPassage) -> QuoteRange? {
-        guard QuoteLocator.wordCount(words) >= minimumWords else { return nil }
-        let local = QuoteLocator(packed.text)
-        guard let found = local.locate(words) else { return nil }
+    static func locate(_ words: String, in packed: PackedPassage, entry: IndexableEntry?) -> QuoteRange? {
+        guard QuoteLocator.wordCount(words) >= minimumWords, let passageWords = ContextPacker.words(of: packed.passage, in: entry),
+              let found = QuoteLocator(passageWords).locate(words) else { return nil }
         return QuoteRange(location: packed.passage.range.location + found.location, length: found.length)
     }
 }
@@ -367,12 +378,12 @@ enum QuoteVerifier {
 /// in the quotes' recording dates. It can't judge meaning ("quit" versus
 /// "never quit"); that needs a reader or a second model pass.
 enum SentenceCheck {
-    static func problems(in sentence: String, citations: [VerifiedQuote], calendar: Calendar) -> [String] {
+    static func problems(in sentence: String, quotes: [(words: String, recordedAt: Date)], calendar: Calendar) -> [String] {
         let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard QuoteLocator.wordCount(trimmed) >= 4 else { return ["too short to be an answer"] }
-        var known = Set(citations.flatMap { QuoteLocator.words(in: $0.text.replacingOccurrences(of: "-", with: " ")).map(\.key) })
-        for citation in citations {
-            let parts = calendar.dateComponents([.year, .month, .day], from: citation.recordedAt)
+        var known = Set(quotes.flatMap { QuoteLocator.words(in: $0.words.replacingOccurrences(of: "-", with: " ")).map(\.key) })
+        for quote in quotes {
+            let parts = calendar.dateComponents([.year, .month, .day], from: quote.recordedAt)
             if let year = parts.year { known.insert(String(year)) }
             if let month = parts.month { known.insert(months[month - 1]) }
             if let day = parts.day { known.insert(String(day)); known.insert(ordinal(day)) }
@@ -507,7 +518,7 @@ final class EvidenceAnswerer {
         }
         var sentence: AISentence?
         if style == .quotesAndSentence, let raw = generated.reply.sentence {
-            diagnostics.sentenceProblems = SentenceCheck.problems(in: raw, citations: citations, calendar: calendar)
+            diagnostics.sentenceProblems = SentenceCheck.problems(in: raw, quotes: shownWords(citations), calendar: calendar)
             if diagnostics.sentenceProblems.isEmpty { sentence = AISentence(text: raw.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
         return JournalAnswer(outcome: .quoted, citations: citations, sentence: sentence, scope: context.scope, diagnostics: diagnostics)
@@ -520,7 +531,7 @@ final class EvidenceAnswerer {
         for hit in hits {
             // The entry's best passage among those packed, read through the resolver.
             guard let best = hit.passages.first(where: { packed.contains($0.id) }),
-                  let quote = VerifiedQuote.resolve(best, in: lookup(hit.entry))
+                  let quote = VerifiedQuote.make(best, in: lookup(hit.entry))
             else { continue }
             citations.append(quote)
         }
@@ -532,12 +543,22 @@ final class EvidenceAnswerer {
     /// which may have relied on them.
     func revalidated(_ answer: JournalAnswer) -> JournalAnswer {
         var answer = answer
-        let kept = answer.citations.filter { $0.isCurrent(in: lookup($0.entry)) }
+        let kept = answer.citations.filter { show($0) != nil }
         guard kept.count != answer.citations.count else { return answer }
         answer.citations = kept
         answer.sentence = nil
         if kept.isEmpty, answer.outcome == .quoted { answer.outcome = .sourcesRemoved }
         return answer
+    }
+
+    /// The words and audio position to display for a quote, read now through the resolver.
+    func show(_ quote: VerifiedQuote) -> VerifiedQuote.Shown? {
+        quote.shown(in: lookup(quote.entry))
+    }
+
+    /// Quotes' current words with their dates, for checking a sentence; not kept.
+    func shownWords(_ quotes: [VerifiedQuote]) -> [(words: String, recordedAt: Date)] {
+        quotes.compactMap { quote in show(quote).map { ($0.text, quote.recordedAt) } }
     }
 
     static func reason(for error: any Error) -> FallbackReason {
