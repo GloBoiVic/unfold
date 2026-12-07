@@ -17,7 +17,7 @@ Unfold never sends anything anywhere by itself.
 
 - Recordings, transcripts and summaries are kept in the app's private storage on your iPhone. Like other app data, they are included in your iPhone backups (iCloud or computer), if you use them.
 - Transcription uses Apple's on-device speech model. Summaries use Apple's on-device language model (`SystemLanguageModel` in Foundation Models), never Private Cloud Compute or any cloud service.
-- There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code, and CI runs it on every change.
+- There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code or in the validation host app (`ValidationHost/`), and CI runs it on every change.
 - Unfold itself only sends something when you share an entry through the share sheet.
 
 Once the speech model for your language is installed, Unfold works in Airplane Mode.

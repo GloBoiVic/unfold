@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 PATTERN='URLSession|NWConnection|import Network|import CloudKit|PrivateCloudCompute|cloudKitDatabase: \.(private|automatic)|requiresOnDeviceRecognition = false|pushType: \.token|pushTokenUpdates|pushToStartToken'
-if grep -rnE "$PATTERN" Unfold UnfoldWidgets Shared UnfoldKit/Sources; then
+if grep -rnE "$PATTERN" Unfold UnfoldWidgets Shared UnfoldKit/Sources ValidationHost; then
   echo "Privacy check FAILED: network or cloud API found above." >&2
   exit 1
 fi
