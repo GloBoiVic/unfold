@@ -125,7 +125,7 @@ C is close to step one of A's build order: the same search results, in a differe
 Nothing in these concepts sends anything off the iPhone or changes the privacy rules.
 
 - Search, the index and answers run on the iPhone. Answers use Apple's on-device model only, never Private Cloud Compute.
-- The index lives inside Unfold, behind Face ID, and is deleted with the entry it came from. It's part of iPhone backups like the rest of the journal. Adding it is a stored-data change that needs a migration and independent review when it's built.
+- The index lives inside Unfold, behind Face ID, never in Spotlight, and an entry's passages are removed from it, and scrubbed from the file, when the entry is deleted or re-transcribed. It's rebuildable derived data kept in Caches, outside iPhone backups (#59); if iOS clears it, Unfold rebuilds it from the journal. In the #50 prototype it's a separate file, not part of the journal's database, so it needs no data migration, but as a new store of journal text it needs independent and security review when it's built.
 - No search history is kept (decision 7).
 - Sharing stays per entry, through the share sheet.
 
