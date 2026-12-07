@@ -10,7 +10,7 @@ import Testing
 ///     UNFOLD_RETRIEVAL_EVAL=1 swift test --filter RetrievalEvaluation
 ///
 /// UNFOLD_RETRIEVAL_SCALE=1 also builds a five-year journal of 3,650 entries.
-/// UNFOLD_RETRIEVAL_REPORT=path saves the report. Results are in
+/// UNFOLD_RETRIEVAL_REPORT=path adds the report to that file. Results are in
 /// `docs/research/retrieval.md`.
 @Suite("Retrieval evaluation", .serialized, .enabled(if: ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_EVAL"] != nil))
 struct RetrievalEvaluation {
@@ -81,10 +81,10 @@ struct RetrievalEvaluation {
                     var run: RetrievalScores.Run = [:]
                     var hits: [String: [EntryHit]] = [:]
                     var times: [Duration] = []
-                    _ = try index.search(key.questions[0].question, options: variant.options, reranker: embedder, calendar: Self.utc)
+                    _ = try index.search(key.questions[0].question, options: variant.options, reranker: embedder, now: DateScopeTests.now, calendar: Self.utc)
                     for question in key.questions {
                         let t = clock.now
-                        let found = try index.search(question.question, options: variant.options, reranker: embedder, calendar: Self.utc)
+                        let found = try index.search(question.question, options: variant.options, reranker: embedder, now: DateScopeTests.now, calendar: Self.utc)
                         times.append(clock.now - t)
                         hits[question.id] = found
                         run[question.id] = found.map(\.entry)
@@ -105,7 +105,114 @@ struct RetrievalEvaluation {
         let output = report + resources + details
         print(output)
         if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
-            try output.write(toFile: path, atomically: true, encoding: .utf8)
+            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            try (existing + output).write(toFile: path, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Questions naming a period, on the benchmark journal, with the entry
+    /// that answers each. "event": the period is when something happened,
+    /// which may differ from when it was recorded.
+    static let dateQuestions: [(question: String, relevant: Set<String>, kind: String)] = [
+        ("What was going on at work in spring 2023?", ["m032", "m034", "m035", "m036"], "recording"),
+        ("What did I say about Halberd in 2022?", ["m017"], "recording"),
+        ("How did I describe Halberd in 2025?", ["m084"], "recording"),
+        ("What was I worried about in November 2022?", ["m023"], "recording"),
+        ("What happened with the workshop in August 2025?", ["m091"], "recording"),
+        ("Did I think freelancing was a good idea in January 2022?", ["m001"], "recording"),
+        ("What did I say about the waiting list this year?", ["m109"], "recording, relative"),
+        ("How did I feel about going into Elsden last month?", ["m116"], "recording, relative"),
+        ("What did I say about running two years ago?", ["m053"], "recording, relative"),
+        ("How did I feel the week Nan died in February 2023?", ["m030"], "event, recorded in period"),
+        ("When did I tell Brennan I was leaving, in December 2025?", ["m098"], "event, recorded in period"),
+        ("What did Nell and I row about at Nan's funeral in February 2023?", ["m100"], "event, recorded 2026"),
+        ("Did Nell and I fall out in 2023?", ["m100"], "event, recorded 2026"),
+        ("What happened to my wrist in summer 2019?", ["m067"], "event, no recordings then"),
+        ("What was my first day at Halberd like in January 2018?", ["m003"], "event, no recordings then"),
+    ]
+
+    @Test("Date policies: benchmark scores and what a named period does to the right entry's rank")
+    func datePolicies() throws {
+        let (journal, key) = try MemoryBenchmark.load()
+        let reranker = ContextualEmbedder()
+        let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
+        try index.sync(journal.entries.map {
+            IndexableEntry(id: $0.id, recordedAt: MemoryBenchmark.recordedDate($0.recordedAt)!, transcript: $0.transcript, timings: [])
+        })
+        let now = DateScopeTests.now
+        let f = BenchmarkRunTests.f
+        let policies: [(String, SearchOptions)] = [("Dates off", SearchOptions(dates: false))]
+            + DatePolicy.allCases.map { ($0.rawValue, SearchOptions(dates: true, datePolicy: $0)) }
+        var report = "\n## Date policies\n\nKeyword + re-rank 30, 40-word passages\(reranker == nil ? " (re-ranking unavailable: keyword only)" : ""); today fixed at 6 December 2026.\n\n"
+        report += "| Policy | Recall@5 | Recall@10 | Precision@R | Time cov. | Decoy rate |\n| --- | --- | --- | --- | --- | --- |\n"
+        for (name, options) in policies {
+            var run: RetrievalScores.Run = [:]
+            for question in key.questions {
+                run[question.id] = try index.search(question.question, options: options, reranker: reranker, now: now, calendar: Self.utc).map(\.entry)
+            }
+            let s = RetrievalScores(key: key, run: run)
+            report += "| \(name) | \(f(s.recallAt5)) | \(f(s.recallAt10)) | \(f(s.precisionAtR)) | \(f(s.timeCoverage)) | \(f(s.decoyRate)) |\n"
+        }
+
+        report += "\nRank of the answering entry in the top 10 (– means not in the top 10):\n\n| Question | Kind | Period read | " + policies.map(\.0).joined(separator: " | ") + " |\n| --- | --- | --- |" + String(repeating: " --- |", count: policies.count) + "\n"
+        var worse = [String: Int](), better = [String: Int](), lost = [String: Int]()
+        for item in Self.dateQuestions {
+            var ranks: [Int?] = []
+            for (_, options) in policies {
+                let found = try index.search(item.question, options: options, reranker: reranker, now: now, calendar: Self.utc).map(\.entry)
+                ranks.append(found.firstIndex(where: item.relevant.contains).map { $0 + 1 })
+            }
+            for (offset, (name, _)) in policies.enumerated().dropFirst() {
+                let off = ranks[0] ?? 99, on = ranks[offset] ?? 99
+                if on > off { worse[name, default: 0] += 1 }
+                if on < off { better[name, default: 0] += 1 }
+                if ranks[0] != nil, ranks[offset] == nil { lost[name, default: 0] += 1 }
+            }
+            let periods = try index.namedPeriods(in: item.question, now: now, calendar: Self.utc).map(\.phrase).joined(separator: "; ")
+            report += "| \(item.question) | \(item.kind) | \(periods.isEmpty ? "none applied" : periods) | " + ranks.map { $0.map(String.init) ?? "–" }.joined(separator: " | ") + " |\n"
+        }
+        report += "\n" + policies.dropFirst().map { "- \($0.0): \(better[$0.0] ?? 0) better, \(worse[$0.0] ?? 0) worse, \(lost[$0.0] ?? 0) pushed out of the top 10, of \(Self.dateQuestions.count) questions." }.joined(separator: "\n") + "\n"
+        print(report)
+        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
+            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            try (existing + report).write(toFile: path, atomically: true, encoding: .utf8)
+        }
+    }
+
+    @Test("Current and proposed (not adopted) search measures, for evaluation.md")
+    func proposedMeasures() throws {
+        let (journal, key) = try MemoryBenchmark.load()
+        let reranker = try #require(ContextualEmbedder(), "Apple's contextual embedding assets aren't on this Mac")
+        let index = try RetrievalIndex(url: nil, maxWords: 40, embedder: nil)
+        try index.sync(journal.entries.map {
+            IndexableEntry(id: $0.id, recordedAt: MemoryBenchmark.recordedDate($0.recordedAt)!, transcript: $0.transcript, timings: [])
+        })
+        let baseline = KeywordBaseline(entries: journal.entries)
+        var runs: [(String, RetrievalScores.Run)] = [("Keyword baseline (#49)", [:]), ("Recommended", [:])]
+        for question in key.questions {
+            runs[0].1[question.id] = baseline.search(question.question)
+            runs[1].1[question.id] = try index.search(question.question, reranker: reranker, now: DateScopeTests.now, calendar: Self.utc).map(\.entry)
+        }
+        // Trace questions whose evidence repeats the question's own key word ("running", "kids").
+        let wordRepeating: Set<String> = ["trace-03", "trace-04"]
+        let f = BenchmarkRunTests.f
+        var report = "\n## Current and proposed measures\n\n| System | Decoy rate (current) | Decoy rate, answerable only (proposed) | Time coverage (current) | Time coverage without trace-03 and trace-04 | Passage@5 |\n| --- | --- | --- | --- | --- | --- |\n"
+        for (name, run) in runs {
+            let s = RetrievalScores(key: key, run: run)
+            let answerable = key.questions.filter { !$0.decoys.isEmpty && $0.expect != .abstain }
+            let decoys = RetrievalScores.mean(answerable.map { RetrievalScores.decoyFirst(in: $0, ranked: run[$0.id] ?? []) ? 1 : 0 })
+            let trace = key.questions.filter { $0.mode == .trace && $0.expect != .abstain && !wordRepeating.contains($0.id) }
+            let time = RetrievalScores.mean(trace.map { RetrievalScores.recall(of: $0, in: run[$0.id] ?? [], top: 10) })
+            var hits: [String: [EntryHit]] = [:]
+            if name == "Recommended" {
+                for question in key.questions { hits[question.id] = try index.search(question.question, reranker: reranker, now: DateScopeTests.now, calendar: Self.utc) }
+            }
+            report += "| \(name) | \(f(s.decoyRate)) | \(f(decoys)) | \(f(s.timeCoverage)) | \(f(time)) | \(hits.isEmpty ? "–" : f(Self.passageRecall(key: key, hits: hits))) |\n"
+        }
+        print(report)
+        if let path = ProcessInfo.processInfo.environment["UNFOLD_RETRIEVAL_REPORT"] {
+            let existing = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            try (existing + report).write(toFile: path, atomically: true, encoding: .utf8)
         }
     }
 
@@ -163,7 +270,7 @@ struct RetrievalEvaluation {
             var times: [Duration] = []
             for question in key.questions {
                 let t = clock.now
-                _ = try index.search(question.question, options: options, reranker: embedder, calendar: Self.utc)
+                _ = try index.search(question.question, options: options, reranker: embedder, now: DateScopeTests.now, calendar: Self.utc)
                 times.append(clock.now - t)
             }
             let after = BenchmarkRunTests.memoryFootprint()
@@ -172,7 +279,7 @@ struct RetrievalEvaluation {
         var keywordTimes: [Duration] = []
         for question in key.questions {
             let t = clock.now
-            _ = try index.search(question.question, options: SearchOptions(rerank: false), calendar: Self.utc)
+            _ = try index.search(question.question, options: SearchOptions(rerank: false), now: DateScopeTests.now, calendar: Self.utc)
             keywordTimes.append(clock.now - t)
         }
         report += "- Keyword + dates alone (the fallback without the embedding model): \(ms(BenchmarkRunTests.median(keywordTimes))) ms median, \(ms(BenchmarkRunTests.percentile(keywordTimes, 0.95))) ms p95.\n"
