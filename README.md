@@ -17,7 +17,7 @@ Unfold never sends anything anywhere by itself.
 
 - Recordings, transcripts and summaries are kept in the app's private storage on your iPhone. Like other app data, they are included in your iPhone backups (iCloud or computer), if you use them.
 - Transcription uses Apple's on-device speech model. Summaries use Apple's on-device language model (`SystemLanguageModel` in Foundation Models), never Private Cloud Compute or any cloud service.
-- There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code, and CI runs it on every change.
+- There are no accounts, analytics, servers or third-party dependencies, and no network code. `scripts/check-privacy.sh` fails the tests if known network or cloud APIs appear in the app's code, UnfoldKit's tests or the validation host app (`ValidationHost/`), and CI runs it on every change.
 - Unfold itself only sends something when you share an entry through the share sheet.
 
 Once the speech model for your language is installed, Unfold works in Airplane Mode.
@@ -49,7 +49,8 @@ All test data is fictional. Checks that need Apple's speech or language models, 
 - `Unfold/` – the iPhone app: SwiftUI screens, recorder, player
 - `UnfoldKit/` – logic and storage as a Swift package (SwiftData, transcription, summaries), tested on the Mac
 - `UnfoldWidgets/`, `Shared/` – the Live Activity for recording and playback, and the types it shares with the app
-- `scripts/` – `test.sh` and the privacy check, `check-privacy.sh`
+- `ValidationHost/` – an empty app, separate from Unfold, that only hosts UnfoldKit's research tests on a physical iPhone (`docs/research/iphone-validation.md`)
+- `scripts/` – `test.sh`, the privacy check `check-privacy.sh`, and `iphone-validation.sh`
 - `docs/BRIEF.md` – product direction, scope and decisions
 - `docs/research/` – research notes, including the journal memory benchmark (`evaluation.md`)
 - `AGENTS.md` – rules for anyone, person or coding agent, changing the code

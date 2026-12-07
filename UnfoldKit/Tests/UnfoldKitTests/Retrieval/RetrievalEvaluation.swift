@@ -244,8 +244,10 @@ struct RetrievalEvaluation {
         let (journal, key) = try MemoryBenchmark.load()
         let clock = ContinuousClock()
         let model = NLContextualEmbedding(language: .english)
+        // Read once, so the report and the branch below agree.
+        let assetsPresent = model?.hasAvailableAssets ?? false
         var report = "\n## First use on this device\n\n- Device: \(DeviceStatus.summary()).\n"
-        report += "- Contextual embedding (English): \(model.map { "model \($0.modelIdentifier), assets present \($0.hasAvailableAssets)" } ?? "not offered on this system").\n"
+        report += "- Contextual embedding (English): \(model.map { "model \($0.modelIdentifier), assets present \(assetsPresent)" } ?? "not offered on this system").\n"
 
         // Without the model, search must still work: keyword and dates only.
         let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -269,7 +271,7 @@ struct RetrievalEvaluation {
 
         // With the assets present, load and use the model now (in Airplane Mode
         // on the second run), and say what failed rather than stopping.
-        if let model, model.hasAvailableAssets {
+        if let model, assetsPresent {
             report += "- Assets were already on this device, so the case of assets missing while offline can't be reproduced here.\n"
             let loadStart = clock.now
             do {

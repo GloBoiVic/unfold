@@ -14,6 +14,9 @@ let package = Package(
             name: "UnfoldKit",
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // A new fixture also goes into ValidationHost.xcodeproj (a resource of
+        // ValidationHostTests, its files in the synchronized folder's exceptions),
+        // which runs these tests on an iPhone. See docs/research/iphone-validation.md.
         .testTarget(
             name: "UnfoldKitTests",
             dependencies: ["UnfoldKit"],
