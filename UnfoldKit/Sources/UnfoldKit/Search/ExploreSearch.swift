@@ -147,6 +147,8 @@ public final class ExploreSearch {
             }
             indexState = .ready
             failures = 0
+        } catch is SearchEngine.IndexReplaced {
+            // An error elsewhere reset the index mid-sync; that recovery queued a fresh full sync.
         } catch {
             await recover()
         }
@@ -166,15 +168,23 @@ public final class ExploreSearch {
         indexState = total > 0 && done < total ? .preparing(done: done, total: total) : .ready
     }
 
-    /// The index is derived data: on an error, start it again from the
-    /// journal. After repeated failures, search says it's unavailable.
+    /// The index is derived data: on an error, delete its files and start
+    /// again from the journal. The files go every time, even after repeated
+    /// failures, so a removal that failed can't leave a deleted entry's words
+    /// behind. If they can't be deleted, or after repeated failures, search
+    /// says it's unavailable; the next error, or the next launch, tries again.
     private func recover() async {
         failures += 1
+        do {
+            try await engine.reset()
+        } catch {
+            indexState = .unavailable
+            return
+        }
         guard failures <= 2 else {
             indexState = .unavailable
             return
         }
-        try? await engine.reset()
         fullSyncPending = true
         startWorker()
     }

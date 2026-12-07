@@ -223,8 +223,8 @@ public final class Journal {
             entry.failureReason = error.localizedDescription
             entry.status = .failed
         }
-        try? context.save()
-        if entry.status == .transcribed { onTranscriptSaved?(entry.id) }
+        let saved = (try? context.save()) != nil
+        if saved, entry.status == .transcribed { onTranscriptSaved?(entry.id) }
     }
 
     /// The entry stays transcribed throughout, so its current text stays
@@ -248,8 +248,7 @@ public final class Journal {
             try? context.save()
             return
         }
-        try? context.save()
-        onTranscriptSaved?(entry.id)
+        if (try? context.save()) != nil { onTranscriptSaved?(entry.id) }
     }
 
     /// Summarizes one entry. Returns false when summaries should stop for this

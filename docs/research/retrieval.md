@@ -128,6 +128,8 @@ The brief requires that an entry's old words can't be recovered from the index's
 - **Not WAL.** A write-ahead log keeps old pages after commit until a checkpoint, and its shared-memory file is another copy; it isn't used.
 - **Not `MEMORY` or `OFF`.** Keeping the journal in memory, or not at all, removes that file but means a crash mid-transaction can corrupt the index, leaving pages half old and half new. Detecting that reliably would need a full integrity check of the full-text index at every launch. It wouldn't remove old words any sooner than the rollback above: in both cases they're gone after the next launch's sync.
 - **Temporary files** (sorts, temporary tables, statement journals) stay in memory (`temp_store = MEMORY`).
+- **When the index fails** (for example a full disk), every error deletes the index's files before anything else, including after repeated failures, when search shows as unavailable. A removal that couldn't be written therefore leaves no words behind (tested). If even the files can't be deleted, the next error or the next launch tries again.
+- **`secure_delete` is read back** when the index opens, the same way as the journal mode; a SQLite that ignored it would be refused.
 
 This is a claim about the index's files, not about the flash storage underneath: deleting a file or zeroing a page doesn't erase the blocks they used. On the iPhone, Data Protection gives each file its own key and discards it when the file is deleted (Apple's platform security documentation; not tested here), and the whole disk is encrypted.
 
