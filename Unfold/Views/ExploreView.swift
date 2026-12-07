@@ -35,13 +35,22 @@ struct ExploreView: View {
     @State private var choosingScope = false
     @State private var player = PlayerController()
     @State private var playingID: UUID?
+    /// Why the last play chip couldn't play (the recording couldn't be opened).
+    @State private var playError: String?
     @State private var path: [PassageDestination] = []
 
     private var question: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The index may not hold every entry yet, so an empty result says so.
     private var isPreparing: Bool {
-        if case .preparing = search.indexState { true } else { false }
+        switch search.indexState {
+        case .notStarted, .preparing: true
+        case .ready, .unavailable: false
+        }
     }
+
+    /// Search can run: there are entries and the index isn't broken.
+    private var canSearch: Bool { !transcribed.isEmpty && search.indexState != .unavailable }
 
     private var preparedStep: Int {
         if case .preparing(let done, _) = search.indexState { done / 250 } else { -1 }
@@ -73,9 +82,10 @@ struct ExploreView: View {
                             meaningReady: search.meaning == .ready, entries: transcribed.count)) {
             await runSearch()
         }
-        .task {
-            // Ask iOS for Apple's language files when the person first opens Explore, not before.
-            // The journal's language is the one Unfold transcribes in.
+        .task(id: canSearch) {
+            // Ask iOS for Apple's language files when the person opens Explore with something to
+            // search, not before, on a screen that says so. The journal's language is the one Unfold transcribes in.
+            guard canSearch else { return }
             let locale = await SpeechAnalyzerTranscriber.supportedLocale() ?? .current
             await search.prepareMeaning(language: ExploreSearch.language(for: locale))
         }
@@ -126,6 +136,11 @@ struct ExploreView: View {
                     Label("Search didn't work this time. Try again.", systemImage: "exclamationmark.circle")
                         .font(.callout)
                         .foregroundStyle(Theme.attention)
+                }
+                if let playError {
+                    Label(playError, systemImage: "speaker.slash")
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryText)
                 }
                 ForEach(results?.results ?? []) { result in
                     ResultRow(
@@ -257,6 +272,8 @@ struct ExploreView: View {
         } catch is CancellationError {
             // A newer search replaced this one.
         } catch {
+            // Don't leave an earlier question's passages under the failure message.
+            results = nil
             failed = true
         }
     }
@@ -269,10 +286,12 @@ struct ExploreView: View {
             return
         }
         player.stop()
+        playError = nil
         guard let entry = transcribed.first(where: { $0.id == result.entryID }) else { return }
         player.load(journal.audio.url(for: entry.audioFileName), createdAt: entry.createdAt)
-        guard player.loadError == nil else {
+        if let error = player.loadError {
             playingID = nil
+            playError = error
             return
         }
         player.seek(to: result.audioStart ?? 0)

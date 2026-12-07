@@ -18,6 +18,9 @@ final class LockCover {
     }
 
     private func show(lock: AppLock, recording: RecordingController) {
+        // The keyboard has its own window above this one: close it, so the
+        // search field's text and suggestions don't show over the lock.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         if window == nil {
             guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
             let host = UIHostingController(

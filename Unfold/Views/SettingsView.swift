@@ -53,12 +53,12 @@ struct SettingsView: View {
                         .listRowBackground(Theme.surface)
                     row("On-device language model", modelAvailabilityText, ok: modelAvailable)
                         .listRowBackground(Theme.surface)
-                    row("Search by meaning", meaningText, ok: search.meaning == .notChecked ? nil : search.meaning == .ready)
+                    row("Search by meaning", meaningText, ok: [.notChecked, .downloading].contains(search.meaning) ? nil : search.meaning == .ready)
                         .listRowBackground(Theme.surface)
                 } header: {
                     Text("On-device check")
                 } footer: {
-                    Text("All run on this iPhone. Nothing is sent anywhere. The language model is only used for summaries you ask for. Searching by meaning uses Apple's language files, which iOS downloads the first time you open Explore, as it does the speech model; until then, search matches your words.")
+                    Text("All run on this iPhone. Nothing is sent anywhere. The language model is only used for summaries you ask for. Searching by meaning uses Apple's language files, which iOS downloads when you open Explore once you have a transcribed entry (Unfold asks again on later visits until they're there), as it does the speech model; until then, search matches your words.")
                 }
 
                 Section("Storage") {

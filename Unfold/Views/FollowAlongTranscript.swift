@@ -81,7 +81,9 @@ private struct TranscriptTextView: UIViewRepresentable {
             view.attributedText = coordinator.base
             coordinator.marked = nil
         }
-        if let highlight, !coordinator.revealed {
+        // Not during playback: switching back from Summary rebuilds this view,
+        // and then the page follows the word being spoken instead.
+        if let highlight, !coordinator.revealed, !isPlaying {
             coordinator.revealed = true
             // After SwiftUI has laid the page out, so the passage's position is known.
             Task { @MainActor [weak view] in
