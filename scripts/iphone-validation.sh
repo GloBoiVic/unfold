@@ -20,6 +20,7 @@ UNFOLD_ID=io.github.globoivic.unfold
 HOST_ID=io.github.globoivic.validationhost
 TESTS_ID=io.github.globoivic.validationhost.tests
 PREFLIGHT=/tmp/unfold-preflight-dd
+PROJECT=ValidationHost/ValidationHost.xcodeproj/project.pbxproj
 
 absolute() {
   case "$1" in
@@ -31,6 +32,15 @@ absolute() {
 check() {
   products="$1/Build/Products"
   [ -d "$products" ] || { echo "No build products in $1." >&2; exit 1; }
+  # The team is passed on the command line for a session only; one picked in
+  # Xcode lands in the project file, where it must not be committed.
+  status=0
+  grep -n DEVELOPMENT_TEAM "$PROJECT" >&2 || status=$?
+  case $status in
+  1) ;;
+  0) echo "Refusing: $PROJECT sets DEVELOPMENT_TEAM. Pass the team on the command line instead, and revert the project file." >&2; exit 1 ;;
+  *) echo "Refusing: couldn't read $PROJECT." >&2; exit 1 ;;
+  esac
   # grep exits 1 only when it read everything and found nothing; an error (2) refuses too.
   status=0
   grep -rlF "$UNFOLD_ID" "$products" >&2 || status=$?

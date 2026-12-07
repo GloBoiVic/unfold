@@ -14,7 +14,8 @@ The owner tried the first version of this session, which ran UnfoldKit's package
 - The app `ValidationHost` (`io.github.globoivic.validationhost`) shows one line of text and does nothing else: no capabilities, permissions, entitlements, network code or dependencies. No team ID is committed.
 - The test target `ValidationHostTests` (`io.github.globoivic.validationhost.tests`) is hosted by that app. It compiles UnfoldKit's existing test sources in place (`UnfoldKit/Tests/UnfoldKitTests`, through a synchronized folder) and copies the existing fixtures into its bundle, so nothing is duplicated. It links UnfoldKit from the same local package. Its Swift module is named `UnfoldKitTests`, like the package's test target, and one small file (`ValidationHost/Tests/BundleModule.swift`) supplies the `Bundle.module` that SwiftPM generates for the package, pointing at the test bundle's fixtures.
 - On the iPhone, the test bundle is inside the host app, so the only thing installed is the host app.
-- Every UnfoldKit test file has to build for iOS, since the host target compiles all of them. Mac-only code (the Mac's `say` command, listing processes) is behind `#if os(macOS)`. `preflight` catches anything new that breaks this.
+- Every UnfoldKit test file has to build for iOS, since the host target compiles all of them. Mac-only code (the Mac's `say` command, listing processes) is behind `#if os(macOS)`. CI builds the tests only on the Mac, so run `./scripts/iphone-validation.sh preflight` after changing them: it catches iOS build breaks that CI doesn't.
+- A new fixture added to the package's test resources (`UnfoldKit/Package.swift`) must also be added to `ValidationHost.xcodeproj`: as a resource of `ValidationHostTests`, and its files to the synchronized folder's exception list, or the build fails or the fixture is missing on the iPhone.
 
 **Checked on the shared "Unfold iPhone" simulator (iOS 27.0), not on a device:** the hosted tests built and ran there. `firstUse()`, the probe's model section and the retrieval safety and index tests all passed (29 tests), with `TEST_RUNNER_` variables reaching them. Both reports came back as attachments, and `collect` copied exactly those two and refused when given a word that appears in a report. A build for a generic iPhone without signing produced one `.xctestrun` (`-arm64`), and `check` passed it. The host app was then removed from the simulator. On the simulator the embedding assets reported as missing, so the model wasn't loaded there.
 
@@ -23,7 +24,7 @@ The owner tried the first version of this session, which ran UnfoldKit's package
 
 The session can't start until the owner decides two things. Nothing in this PR does either.
 
-1. **Signing the host app and its tests.** Xcode's automatic signing, with the owner's team, registers a new App ID for the host app (`io.github.globoivic.validationhost`), may register one for the test bundle (`io.github.globoivic.validationhost.tests`), and creates development provisioning profiles for them on the owner's developer account. That is a signing change, so it needs the owner's approval (`AGENTS.md`). The team is passed on the command line only for the session; nothing about signing is committed. (The first attempt's signing may already have registered an App ID for the package's test runner; see [Afterwards](#afterwards).)
+1. **Signing the host app and its tests.** Xcode's automatic signing, with the owner's team, registers a new App ID for the host app (`io.github.globoivic.validationhost`), may register one for the test bundle (`io.github.globoivic.validationhost.tests`), and creates development provisioning profiles for them on the owner's developer account. That is a signing change, so it needs the owner's approval (`AGENTS.md`). The team is passed on the command line only for the session; nothing about signing is committed. Don't pick the team in Xcode's Signing settings, which writes it into the project file, and don't commit any project change made during the session. `check` refuses if the project file contains `DEVELOPMENT_TEAM`. (The first attempt's signing may already have registered an App ID for the package's test runner; see [Afterwards](#afterwards).)
 2. **Installing the host app, twice.** Each test run (`xcodebuild test-without-building`) installs the host app, with the tests inside it, so the two runs below are two installs. It has its own identifier and its own sandbox, so it can't read Unfold's journal, and Unfold is never installed, replaced or opened. The owner's request has to cover both runs, or the owner asks again before Run 2.
 
 Only the agent session the owner is talking to may run the signing and install steps (4, 7 and 9), and only after the owner asks in that session. A subagent or delegated task never runs them (`AGENTS.md`).
@@ -89,9 +90,10 @@ The owner does the phone steps. Commands run from the repository's top folder.
 1. Plug the iPhone into the Mac with a cable, unlock it and tap Trust if asked.
 2. Check the wireless connection: once paired, current Xcode connects to an iPhone on the same Wi-Fi without the cable. Open Window → Devices and Simulators, unplug the cable, and confirm the iPhone is still listed as connected (with a network icon). If it isn't, Run 1 uses the cable and battery drain isn't measured (see #48 item 6 above).
 3. Find the identifier and name `xcodebuild` uses: `xcodebuild -showdestinations -project ValidationHost/ValidationHost.xcodeproj -scheme ValidationHost`. In the line for the iPhone, `id:` is `UDID` below and `name:` is `NAME`.
-4. Build for the phone, signed with the owner's team (approval 1):
+4. Build for the phone, signed with the owner's team (approval 1). The first line removes any folder left by an earlier attempt, whose products `check` would refuse:
 
    ```sh
+   rm -rf /tmp/unfold-validation-dd
    xcodebuild build-for-testing \
      -project ValidationHost/ValidationHost.xcodeproj -scheme ValidationHost \
      -destination "platform=iOS,id=$UDID" \
