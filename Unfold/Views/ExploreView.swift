@@ -38,11 +38,21 @@ struct ExploreView: View {
 
     private var question: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var isPreparing: Bool {
+        if case .preparing = search.indexState { true } else { false }
+    }
+
+    private var preparedStep: Int {
+        if case .preparing(let done, _) = search.indexState { done / 250 } else { -1 }
+    }
+
     /// What a new search depends on; any change cancels the search in progress.
     private struct SearchKey: Equatable {
         let question: String
         let scope: SearchScope
         let indexReady: Bool
+        /// While the index is being built, searches again as more entries become ready.
+        let preparedStep: Int
         let meaningReady: Bool
         let entries: Int
     }
@@ -58,7 +68,7 @@ struct ExploreView: View {
                     }
                 }
         }
-        .task(id: SearchKey(question: question, scope: scope, indexReady: search.indexState == .ready,
+        .task(id: SearchKey(question: question, scope: scope, indexReady: search.indexState == .ready, preparedStep: preparedStep,
                             meaningReady: search.meaning == .ready, entries: transcribed.count)) {
             await runSearch()
         }
@@ -110,7 +120,7 @@ struct ExploreView: View {
                 header
                 preparingNote
                 if let results, results.question == question, results.results.isEmpty {
-                    NoResultsView(question: question, scope: scope) { scope = .allTime }
+                    NoResultsView(question: question, scope: scope, isPreparing: isPreparing) { scope = .allTime }
                 } else if failed {
                     Label("Search didn't work this time. Try again.", systemImage: "exclamationmark.circle")
                         .font(.callout)
@@ -301,7 +311,17 @@ private struct EmptySearchView: View {
 private struct NoResultsView: View {
     let question: String
     let scope: SearchScope
+    let isPreparing: Bool
     let searchAllTime: () -> Void
+
+    private var message: String {
+        if isPreparing {
+            return "Searched the entries prepared so far for “\(question)”. The rest are searched as soon as they're ready."
+        }
+        return scope.isAllTime
+            ? "Searched all time for “\(question)”. You may have said it in other words."
+            : "Searched \(scope.title()) for “\(question)”. You may have said it in other words, or at another time."
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -312,9 +332,7 @@ private struct NoResultsView: View {
             Text("No passages matched")
                 .font(.system(.title3, design: .rounded, weight: .semibold))
                 .foregroundStyle(Theme.ink)
-            Text(scope.isAllTime
-                 ? "Searched all time for “\(question)”. You may have said it in other words."
-                 : "Searched \(scope.title()) for “\(question)”. You may have said it in other words, or at another time.")
+            Text(message)
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
