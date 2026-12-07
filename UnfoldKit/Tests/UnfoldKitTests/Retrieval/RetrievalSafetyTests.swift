@@ -52,13 +52,14 @@ struct RetrievalSafetyTests {
 
     @Test(
         "Killed at any point of a deletion or re-transcription, the next open and sync leave no old text",
-        arguments: Operation.allCases, [RetrievalIndex.Checkpoint.beforeCommit, .beforeScrub]
+        arguments: [Operation.delete, .retranscribe].flatMap { op in [false, true].map { (op, $0) } }, [RetrievalIndex.Checkpoint.beforeCommit, .beforeScrub]
     )
-    func interruptionLeavesNoOldText(operation: Operation, stop: RetrievalIndex.Checkpoint) throws {
+    func interruptionLeavesNoOldText(_ setup: (Operation, Bool), stop: RetrievalIndex.Checkpoint) throws {
+        let (operation, ftsSecureDelete) = setup
         let url = try RetrievalIndexTests.temporaryFile()
         let crash = try RetrievalIndexTests.temporaryFile()
         try FileManager.default.removeItem(at: crash.deletingLastPathComponent())
-        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: WordHashEmbedder())
+        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: WordHashEmbedder(), ftsSecureDelete: ftsSecureDelete)
         try index!.sync(RetrievalIndexTests.entries)
 
         // At the checkpoint, copy every file as it is on disk (what a crash
@@ -77,13 +78,14 @@ struct RetrievalSafetyTests {
             // Mid-transaction, SQLite's rollback journal holds the original pages; the next open must roll it back.
             #expect(FileManager.default.fileExists(atPath: crash.path + "-journal"))
         } else {
-            // Committed: secure_delete already zeroed the stored text, but the indexed word waits for the scrub.
+            // Committed: secure_delete already zeroed the stored text.
             #expect(try !Self.contains(crash.deletingLastPathComponent(), stored))
-            #expect(try Self.contains(crash.deletingLastPathComponent(), indexed), "The check can't see \(indexed)")
+            // With FTS5's secure-delete it's gone already; without, it waits for the scrub.
+            #expect(try Self.contains(crash.deletingLastPathComponent(), indexed) == !ftsSecureDelete)
         }
 
         // Next launch: open what the crash left and sync with the journal as it now is.
-        let relaunched = try RetrievalIndex.openOrRebuild(url: crash, embedder: WordHashEmbedder())
+        let relaunched = try RetrievalIndex.openOrRebuild(url: crash, embedder: WordHashEmbedder(), ftsSecureDelete: ftsSecureDelete)
         try relaunched.sync(Self.journal(after: operation))
         #expect(!FileManager.default.fileExists(atPath: crash.path + "-journal"))
         for word in Self.oldWords(operation) {
@@ -92,10 +94,15 @@ struct RetrievalSafetyTests {
         #expect(try relaunched.search(Self.oldWords(operation)[0]).isEmpty)
         if operation == .delete {
             #expect(try relaunched.allPassages(of: "e3").isEmpty)
-            // A stale copy of the journal that still has e3 doesn't bring it back.
-            #expect(try relaunched.sync(RetrievalIndexTests.entries).skippedDeleted == 1)
-            #expect(try relaunched.allPassages(of: "e3").isEmpty)
-            #expect(try !Self.contains(crash.deletingLastPathComponent(), "Quillfeather"))
+            if stop == .beforeScrub {
+                // The delete committed, so a stale copy of the journal that still has e3 doesn't bring it back.
+                #expect(try relaunched.sync(RetrievalIndexTests.entries).skippedDeleted == 1)
+                #expect(try relaunched.allPassages(of: "e3").isEmpty)
+                #expect(try !Self.contains(crash.deletingLastPathComponent(), "Quillfeather"))
+            } else {
+                // Rolled back, the delete left no record; the journal, which no longer has e3, decides.
+                #expect(try !relaunched.isDeleted("e3"))
+            }
         } else {
             #expect(try relaunched.search("broad beans").first?.entry == "e2")
         }
@@ -104,7 +111,7 @@ struct RetrievalSafetyTests {
     @Test("Opening an index whose deletion wasn't scrubbed scrubs it before anything else")
     func pendingScrubRunsOnOpen() throws {
         let url = try RetrievalIndexTests.temporaryFile()
-        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: nil)
+        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: nil, ftsSecureDelete: false)
         try index!.sync(RetrievalIndexTests.entries)
         index!.interruption = { if $0 == .beforeScrub { throw Killed() } }
         #expect(throws: Killed.self) { try index!.delete(entry: "e3") }
@@ -112,7 +119,7 @@ struct RetrievalSafetyTests {
         #expect(try Self.contains(url.deletingLastPathComponent(), "quillfeath"))
 
         // Opening alone, with no sync, removes it.
-        _ = try RetrievalIndex(url: url, embedder: nil)
+        _ = try RetrievalIndex(url: url, embedder: nil, ftsSecureDelete: false)
         #expect(try !Self.contains(url.deletingLastPathComponent(), "quillfeath"))
     }
 
@@ -133,7 +140,34 @@ struct RetrievalSafetyTests {
         #expect(try index.search("Quillfeather").isEmpty)
         #expect(try !Self.contains(url.deletingLastPathComponent(), "Quillfeather"))
         #expect(try !Self.contains(url.deletingLastPathComponent(), "quillfeath"))
+    }
+
+    @Test("Only the person's delete is permanent: an entry missing from one sync comes back when the journal has it again")
+    func missingFromOneSyncIsNotDeleted() throws {
+        let index = try RetrievalIndex(url: nil, embedder: nil)
+        try index.sync(RetrievalIndexTests.entries)
+        // A fetch that briefly came back short drops e3 from the index...
+        #expect(try index.sync(Self.journal(after: .delete)).removed == 1)
+        #expect(try !index.isDeleted("e3"))
+        // ...and the next full sync restores it, because the journal still has it.
+        #expect(try index.sync(RetrievalIndexTests.entries).added == 1)
+        #expect(try index.search("Quillfeather").first?.entry == "e3")
+
+        // After the person deletes it, a stale copy can't bring it back.
+        try index.delete(entry: "e3")
         #expect(try index.sync(RetrievalIndexTests.entries).skippedDeleted == 1)
+        #expect(try index.search("Quillfeather").isEmpty)
+    }
+
+    @Test("Adding entries doesn't mark the file as needing a scrub")
+    func addingDoesNotScheduleScrub() throws {
+        let index = try RetrievalIndex(url: nil, embedder: nil)
+        var scrubs = 0
+        index.interruption = { if $0 == .beforeScrub { scrubs += 1 } }
+        try index.sync(RetrievalIndexTests.entries)
+        try index.sync(RetrievalIndexTests.entries)
+        #expect(scrubs == 0)
+        #expect(try !index.scrubPending)
     }
 
     // MARK: Stale passage references
@@ -147,14 +181,38 @@ struct RetrievalSafetyTests {
     @Test("A passage from the current transcript resolves to its words and audio times")
     func currentPassageResolves() throws {
         let passage = try Self.passage()
-        guard case .current(let text, let range, let start, let end) = PassageResolver.resolve(passage, in: Self.original) else {
+        guard case .current(let text, let context, let range, let start, let end) = PassageResolver.resolve(passage, in: Self.original) else {
             Issue.record("Not current")
             return
         }
         #expect(text == QuoteLocator(Self.original.transcript).substring(passage.range))
+        #expect(context == QuoteLocator(Self.original.transcript).substring(passage.context))
+        #expect(context.contains(text))
         #expect(range == passage.range)
         #expect(start == passage.audioStart && end == passage.audioEnd)
-        #expect(PassageResolver.resolve(passageID: passage.id, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint, in: Self.original) == PassageResolver.resolve(passage, in: Self.original))
+        // Known only by its ID, the context comes from the sentences around it.
+        guard case .current(let byID, let idContext, _, _, _) = PassageResolver.resolve(passageID: passage.id, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint, in: Self.original) else {
+            Issue.record("Not current by ID")
+            return
+        }
+        #expect(byID == text && idContext.contains(text))
+    }
+
+    @Test("A citation keeps a fingerprint of its quote, never the words")
+    func citationHoldsNoWords() throws {
+        let passage = try Self.passage()
+        let citation = try #require(Citation(passage: passage, in: Self.original))
+        let quote = try #require(QuoteLocator(Self.original.transcript).substring(passage.range))
+        let stored = Mirror(reflecting: citation).children.map { String(describing: $0.value) }.joined(separator: " ")
+        #expect(!stored.contains(quote))
+        for word in QuoteLocator.words(in: quote).map(\.key) where word.count > 3 {
+            #expect(!stored.lowercased().contains(word.lowercased()), "\(word) is stored in the citation")
+        }
+        guard case .current(let text, _, _, _, _) = PassageResolver.resolve(citation, in: Self.original) else {
+            Issue.record("Not current")
+            return
+        }
+        #expect(text == quote)
     }
 
     @Test("After re-transcription, a passage and any quote built on it are stale, even where the words line up")
@@ -164,7 +222,7 @@ struct RetrievalSafetyTests {
         // Same length and the same words at the passage's range, one word changed elsewhere.
         let edited = Self.original.transcript.replacingOccurrences(of: "Sanded", with: "Buffed")
         let retranscribed = IndexableEntry(id: Self.original.id, recordedAt: Self.original.recordedAt, transcript: edited, timings: evenlyTimed(edited).words)
-        #expect(QuoteLocator(edited).substring(passage.range) == citation.quote)
+        #expect(QuoteLocator(edited).substring(passage.range).map(Fingerprint.quote) == citation.quoteFingerprint)
         #expect(PassageResolver.resolve(passage, in: retranscribed) == .stale(.retranscribed))
         #expect(PassageResolver.resolve(citation, in: retranscribed) == .stale(.retranscribed))
     }
@@ -186,11 +244,10 @@ struct RetrievalSafetyTests {
         let fp = (passage.textFingerprint, passage.timingFingerprint)
         #expect(PassageResolver.resolve(passageID: "e1@5000+20", textFingerprint: fp.0, timingFingerprint: fp.1, in: Self.original) == .missing)
         #expect(PassageResolver.resolve(passageID: "e1-nonsense", textFingerprint: fp.0, timingFingerprint: fp.1, in: Self.original) == .missing)
-        let wrongQuote = Citation(entry: "e1", range: passage.range, quote: "words the person never said", textFingerprint: fp.0, timingFingerprint: fp.1)
+        let wrongQuote = Citation(entry: "e1", range: passage.range, quoteFingerprint: Fingerprint.quote("words the person never said"), textFingerprint: fp.0, timingFingerprint: fp.1)
         #expect(PassageResolver.resolve(wrongQuote, in: Self.original) == .stale(.quoteMismatch))
         // A shorter quote inside the passage is fine while it matches.
-        let sub = QuoteRange(location: passage.range.location, length: 5)
-        let partial = Citation(entry: "e1", range: sub, quote: QuoteLocator(Self.original.transcript).substring(sub)!, textFingerprint: fp.0, timingFingerprint: fp.1)
+        let partial = try #require(Citation(range: QuoteRange(location: passage.range.location, length: 5), in: Self.original))
         guard case .current = PassageResolver.resolve(partial, in: Self.original) else {
             Issue.record("A matching partial quote didn't resolve")
             return
@@ -208,7 +265,7 @@ struct RetrievalSafetyTests {
 
         try index.sync(journal)
         let after = try #require(index.search("broad beans").first?.passages.first)
-        guard case .current(let text, _, _, _) = PassageResolver.resolve(after, in: e2) else {
+        guard case .current(let text, _, _, _, _) = PassageResolver.resolve(after, in: e2) else {
             Issue.record("Not current after sync")
             return
         }

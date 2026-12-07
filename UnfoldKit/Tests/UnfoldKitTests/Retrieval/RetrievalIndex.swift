@@ -88,6 +88,10 @@ final class RetrievalIndex {
     /// Test hook: called where an interruption would leave work half done.
     /// Throwing simulates the app being killed at that point.
     var interruption: ((Checkpoint) throws -> Void)?
+    /// Whether FTS5's own `secure-delete` option is on: deleted words are
+    /// removed from the full-text index as they're deleted, a second layer
+    /// under the scrub. False if this SQLite doesn't support it (before 3.44).
+    private(set) var ftsSecureDelete = false
     private var db: OpaquePointer?
     private var removedInTransaction = false
 
@@ -99,8 +103,9 @@ final class RetrievalIndex {
     }
     private var vectors: [(row: Int64, entry: String, vector: [Float])]?
 
-    /// `url` nil keeps the index in memory only.
-    init(url: URL?, maxWords: Int = 40, embedder: (any PassageEmbedder)?) throws {
+    /// `url` nil keeps the index in memory only. `ftsSecureDelete` false
+    /// leaves only the scrub, so tests can check the scrub on its own.
+    init(url: URL?, maxWords: Int = 40, embedder: (any PassageEmbedder)?, ftsSecureDelete: Bool = true) throws {
         self.url = url
         self.maxWords = maxWords
         self.embedder = embedder
@@ -127,6 +132,12 @@ final class RetrievalIndex {
                 CREATE INDEX IF NOT EXISTS passages_by_entry ON passages(entry);
                 CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(text, tokenize = 'porter unicode61 remove_diacritics 2');
                 """)
+            do {
+                try exec("INSERT INTO terms(terms, rank) VALUES('secure-delete', \(ftsSecureDelete ? 1 : 0))")
+                self.ftsSecureDelete = ftsSecureDelete
+            } catch where sqlite3_libversion_number() < 3_044_000 {
+                // Older SQLite: the scrub alone removes deleted words.
+            }
             // Different chunking means different passages: start again.
             if try meta("chunking") != String(maxWords) {
                 try clear()
@@ -150,12 +161,12 @@ final class RetrievalIndex {
 
     /// Opens the index, or starts an empty one if the file is unreadable. It
     /// holds only derived data, so the next sync refills it from the journal.
-    static func openOrRebuild(url: URL, maxWords: Int = 40, embedder: (any PassageEmbedder)?) throws -> RetrievalIndex {
+    static func openOrRebuild(url: URL, maxWords: Int = 40, embedder: (any PassageEmbedder)?, ftsSecureDelete: Bool = true) throws -> RetrievalIndex {
         do {
-            return try RetrievalIndex(url: url, maxWords: maxWords, embedder: embedder)
+            return try RetrievalIndex(url: url, maxWords: maxWords, embedder: embedder, ftsSecureDelete: ftsSecureDelete)
         } catch {
             try removeFiles(at: url)
-            return try RetrievalIndex(url: url, maxWords: maxWords, embedder: embedder)
+            return try RetrievalIndex(url: url, maxWords: maxWords, embedder: embedder, ftsSecureDelete: ftsSecureDelete)
         }
     }
 
@@ -171,7 +182,11 @@ final class RetrievalIndex {
 
     /// Brings the index in line with the journal's transcribed entries: adds
     /// new ones, re-indexes changed ones (re-transcription), drops deleted
-    /// ones and fills in vectors that failed before. Each entry is its own
+    /// ones and fills in vectors that failed before. An entry missing from
+    /// the journal is removed but not remembered as deleted: if a later sync
+    /// has it again (say a fetch briefly came back short), it's indexed again,
+    /// because the journal is the record. Only `delete(entry:)`, called when
+    /// the person deletes an entry, keeps an entry out for good. Each entry is its own
     /// transaction, so an interrupted sync leaves a consistent index and the
     /// next sync finishes the job. Running it twice changes nothing.
     @discardableResult
@@ -183,16 +198,13 @@ final class RetrievalIndex {
         }
         let current = Set(entries.map(\.id))
         for id in stored.keys.sorted() where !current.contains(id) {
-            try transaction {
-                try removeRows(of: id)
-                try run("INSERT OR IGNORE INTO deleted(id) VALUES (?)", [.text(id)])
-            }
+            try transaction { try removeRows(of: id) }
             report.removed += 1
         }
         var deleted = Set<String>()
         try query("SELECT id FROM deleted") { deleted.insert(text($0, 0)) }
         for entry in entries {
-            // A deleted entry in a stale copy of the journal must not come back.
+            // An entry the person deleted must not come back from a stale copy of the journal.
             if deleted.contains(entry.id) {
                 report.skippedDeleted += 1
                 continue
@@ -251,6 +263,9 @@ final class RetrievalIndex {
         try purgeDeletedText()
     }
 
+    /// Whether a removal is committed but not yet scrubbed from the file.
+    var scrubPending: Bool { get throws { try meta("scrub_pending") != nil } }
+
     func isDeleted(_ entry: String) throws -> Bool {
         var found = false
         try query("SELECT 1 FROM deleted WHERE id = ?", [.text(entry)]) { _ in found = true }
@@ -267,6 +282,9 @@ final class RetrievalIndex {
     /// Deletes an entry's rows and, in the same transaction, records that the
     /// file needs scrubbing, so an interruption before the scrub is caught on the next open.
     private func removeRows(of entry: String) throws {
+        var stored = false
+        try query("SELECT 1 FROM entries WHERE id = ?", [.text(entry)]) { _ in stored = true }
+        guard stored else { return }
         try setMeta("scrub_pending", "1")
         removedInTransaction = true
         try run("DELETE FROM terms WHERE rowid IN (SELECT row FROM passages WHERE entry = ?)", [.text(entry)])
@@ -276,7 +294,8 @@ final class RetrievalIndex {
     }
 
     /// Full-text deletes are lazy: removed words stay in the file until the
-    /// index is merged. Merging, with `secure_delete` on, overwrites them.
+    /// index is merged (unless FTS5's `secure-delete` is on). Merging, with
+    /// SQLite's `secure_delete` on, overwrites them either way.
     private func purgeDeletedText() throws {
         try interruption?(.beforeScrub)
         try exec("INSERT INTO terms(terms) VALUES('optimize')")
