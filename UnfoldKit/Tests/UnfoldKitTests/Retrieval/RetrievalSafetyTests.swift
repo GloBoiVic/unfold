@@ -1,0 +1,217 @@
+import Foundation
+import Testing
+@testable import UnfoldKit
+
+/// What the retrieval prototype promises when things go wrong (issue #50):
+/// an interrupted deletion or re-transcription never leaves recoverable old
+/// text after the next sync, a deleted entry never comes back, and nothing
+/// built on a passage can show words that are no longer in the transcript.
+@Suite("Retrieval safety", .serialized)
+struct RetrievalSafetyTests {
+    struct Killed: Error {}
+
+    enum Operation: String, CaseIterable {
+        /// The person deletes e3, which says "Quillfeather".
+        case delete
+        /// e2 is re-transcribed; its old wording said "allotment".
+        case retranscribe
+    }
+
+    static let corrected = "Started at the community garden plot this morning. Planted broad beans along the fence."
+
+    /// The journal after the operation, as the next sync would read it.
+    static func journal(after operation: Operation) -> [IndexableEntry] {
+        var entries = RetrievalIndexTests.entries
+        switch operation {
+        case .delete:
+            entries.removeLast()
+        case .retranscribe:
+            entries[1] = IndexableEntry(id: "e2", recordedAt: entries[1].recordedAt, transcript: corrected, timings: evenlyTimed(corrected).words)
+        }
+        return entries
+    }
+
+    /// Words of the old text, as stored (content) and as indexed (stem).
+    static func oldWords(_ operation: Operation) -> [String] {
+        operation == .delete ? ["Quillfeather", "quillfeath"] : ["allotment", "allot"]
+    }
+
+    static func contains(_ folder: URL, _ word: String) throws -> Bool {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .contains { try Data(contentsOf: $0).range(of: Data(word.utf8)) != nil }
+    }
+
+    static func run(_ operation: Operation, on index: RetrievalIndex) throws {
+        switch operation {
+        case .delete: try index.delete(entry: "e3")
+        case .retranscribe: try index.sync(journal(after: .retranscribe))
+        }
+    }
+
+    // MARK: Interrupted deletion and re-transcription
+
+    @Test(
+        "Killed at any point of a deletion or re-transcription, the next open and sync leave no old text",
+        arguments: Operation.allCases, [RetrievalIndex.Checkpoint.beforeCommit, .beforeScrub]
+    )
+    func interruptionLeavesNoOldText(operation: Operation, stop: RetrievalIndex.Checkpoint) throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        let crash = try RetrievalIndexTests.temporaryFile()
+        try FileManager.default.removeItem(at: crash.deletingLastPathComponent())
+        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: WordHashEmbedder())
+        try index!.sync(RetrievalIndexTests.entries)
+
+        // At the checkpoint, copy every file as it is on disk (what a crash
+        // would leave, rollback journal included), then stop.
+        index!.interruption = { checkpoint in
+            guard checkpoint == stop else { return }
+            try FileManager.default.copyItem(at: url.deletingLastPathComponent(), to: crash.deletingLastPathComponent())
+            throw Killed()
+        }
+        #expect(throws: Killed.self) { try Self.run(operation, on: index!) }
+        index = nil
+        // What the crash left still holds old words, so the check below can see them.
+        let (stored, indexed) = (Self.oldWords(operation)[0], Self.oldWords(operation)[1])
+        if stop == .beforeCommit {
+            #expect(try Self.contains(crash.deletingLastPathComponent(), stored), "The check can't see \(stored)")
+            // Mid-transaction, SQLite's rollback journal holds the original pages; the next open must roll it back.
+            #expect(FileManager.default.fileExists(atPath: crash.path + "-journal"))
+        } else {
+            // Committed: secure_delete already zeroed the stored text, but the indexed word waits for the scrub.
+            #expect(try !Self.contains(crash.deletingLastPathComponent(), stored))
+            #expect(try Self.contains(crash.deletingLastPathComponent(), indexed), "The check can't see \(indexed)")
+        }
+
+        // Next launch: open what the crash left and sync with the journal as it now is.
+        let relaunched = try RetrievalIndex.openOrRebuild(url: crash, embedder: WordHashEmbedder())
+        try relaunched.sync(Self.journal(after: operation))
+        #expect(!FileManager.default.fileExists(atPath: crash.path + "-journal"))
+        for word in Self.oldWords(operation) {
+            #expect(try !Self.contains(crash.deletingLastPathComponent(), word), "\(word) survived \(operation) stopped \(stop)")
+        }
+        #expect(try relaunched.search(Self.oldWords(operation)[0]).isEmpty)
+        if operation == .delete {
+            #expect(try relaunched.allPassages(of: "e3").isEmpty)
+            // A stale copy of the journal that still has e3 doesn't bring it back.
+            #expect(try relaunched.sync(RetrievalIndexTests.entries).skippedDeleted == 1)
+            #expect(try relaunched.allPassages(of: "e3").isEmpty)
+            #expect(try !Self.contains(crash.deletingLastPathComponent(), "Quillfeather"))
+        } else {
+            #expect(try relaunched.search("broad beans").first?.entry == "e2")
+        }
+    }
+
+    @Test("Opening an index whose deletion wasn't scrubbed scrubs it before anything else")
+    func pendingScrubRunsOnOpen() throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        var index: RetrievalIndex? = try RetrievalIndex(url: url, embedder: nil)
+        try index!.sync(RetrievalIndexTests.entries)
+        index!.interruption = { if $0 == .beforeScrub { throw Killed() } }
+        #expect(throws: Killed.self) { try index!.delete(entry: "e3") }
+        index = nil
+        #expect(try Self.contains(url.deletingLastPathComponent(), "quillfeath"))
+
+        // Opening alone, with no sync, removes it.
+        _ = try RetrievalIndex(url: url, embedder: nil)
+        #expect(try !Self.contains(url.deletingLastPathComponent(), "quillfeath"))
+    }
+
+    @Test("An entry deleted from the journal while no sync ran can't be shown, and goes at the next sync")
+    func deletedWhileNoSyncRan() throws {
+        let url = try RetrievalIndexTests.temporaryFile()
+        let index = try RetrievalIndex(url: url, embedder: nil)
+        try index.sync(RetrievalIndexTests.entries)
+
+        // The journal deletes e3; the index hasn't heard yet and still finds it.
+        let journal = Self.journal(after: .delete)
+        let hit = try #require(index.search("Quillfeather").first)
+        #expect(hit.entry == "e3")
+        let current = journal.first { $0.id == hit.entry }
+        #expect(PassageResolver.resolve(try #require(hit.passages.first), in: current) == .missing)
+
+        #expect(try index.sync(journal).removed == 1)
+        #expect(try index.search("Quillfeather").isEmpty)
+        #expect(try !Self.contains(url.deletingLastPathComponent(), "Quillfeather"))
+        #expect(try !Self.contains(url.deletingLastPathComponent(), "quillfeath"))
+        #expect(try index.sync(RetrievalIndexTests.entries).skippedDeleted == 1)
+    }
+
+    // MARK: Stale passage references
+
+    static let original = RetrievalIndexTests.entries[0]
+
+    static func passage() throws -> IndexedPassage {
+        try #require(PassageChunker.passages(entry: original.id, transcript: original.transcript, timings: original.timings, maxWords: 8).last)
+    }
+
+    @Test("A passage from the current transcript resolves to its words and audio times")
+    func currentPassageResolves() throws {
+        let passage = try Self.passage()
+        guard case .current(let text, let range, let start, let end) = PassageResolver.resolve(passage, in: Self.original) else {
+            Issue.record("Not current")
+            return
+        }
+        #expect(text == QuoteLocator(Self.original.transcript).substring(passage.range))
+        #expect(range == passage.range)
+        #expect(start == passage.audioStart && end == passage.audioEnd)
+        #expect(PassageResolver.resolve(passageID: passage.id, textFingerprint: passage.textFingerprint, timingFingerprint: passage.timingFingerprint, in: Self.original) == PassageResolver.resolve(passage, in: Self.original))
+    }
+
+    @Test("After re-transcription, a passage and any quote built on it are stale, even where the words line up")
+    func retranscribedIsStale() throws {
+        let passage = try Self.passage()
+        let citation = try #require(Citation(passage: passage, in: Self.original))
+        // Same length and the same words at the passage's range, one word changed elsewhere.
+        let edited = Self.original.transcript.replacingOccurrences(of: "Sanded", with: "Buffed")
+        let retranscribed = IndexableEntry(id: Self.original.id, recordedAt: Self.original.recordedAt, transcript: edited, timings: evenlyTimed(edited).words)
+        #expect(QuoteLocator(edited).substring(passage.range) == citation.quote)
+        #expect(PassageResolver.resolve(passage, in: retranscribed) == .stale(.retranscribed))
+        #expect(PassageResolver.resolve(citation, in: retranscribed) == .stale(.retranscribed))
+    }
+
+    @Test("Same words with new timings: stale, because the audio times would be wrong")
+    func retimedIsStale() throws {
+        let passage = try Self.passage()
+        let slower = Self.original.timings.map { WordTiming(range: $0.range, start: $0.start * 2, end: $0.end * 2) }
+        let retimed = IndexableEntry(id: Self.original.id, recordedAt: Self.original.recordedAt, transcript: Self.original.transcript, timings: slower)
+        #expect(PassageResolver.resolve(passage, in: retimed) == .stale(.retimed))
+        #expect(PassageResolver.resolve(try #require(Citation(passage: passage, in: Self.original)), in: retimed) == .stale(.retimed))
+    }
+
+    @Test("A deleted entry, a forged ID or a quote that isn't at its range shows nothing")
+    func missingAndMismatched() throws {
+        let passage = try Self.passage()
+        #expect(PassageResolver.resolve(passage, in: nil) == .missing)
+        #expect(PassageResolver.resolve(passage, in: RetrievalIndexTests.entries[1]) == .missing)
+        let fp = (passage.textFingerprint, passage.timingFingerprint)
+        #expect(PassageResolver.resolve(passageID: "e1@5000+20", textFingerprint: fp.0, timingFingerprint: fp.1, in: Self.original) == .missing)
+        #expect(PassageResolver.resolve(passageID: "e1-nonsense", textFingerprint: fp.0, timingFingerprint: fp.1, in: Self.original) == .missing)
+        let wrongQuote = Citation(entry: "e1", range: passage.range, quote: "words the person never said", textFingerprint: fp.0, timingFingerprint: fp.1)
+        #expect(PassageResolver.resolve(wrongQuote, in: Self.original) == .stale(.quoteMismatch))
+        // A shorter quote inside the passage is fine while it matches.
+        let sub = QuoteRange(location: passage.range.location, length: 5)
+        let partial = Citation(entry: "e1", range: sub, quote: QuoteLocator(Self.original.transcript).substring(sub)!, textFingerprint: fp.0, timingFingerprint: fp.1)
+        guard case .current = PassageResolver.resolve(partial, in: Self.original) else {
+            Issue.record("A matching partial quote didn't resolve")
+            return
+        }
+    }
+
+    @Test("Search results found before a re-transcription was indexed resolve as stale, and as current after the sync")
+    func searchResultsAreCheckedAgainstTheJournal() throws {
+        let index = try RetrievalIndex(url: nil, embedder: nil)
+        try index.sync(RetrievalIndexTests.entries)
+        let journal = Self.journal(after: .retranscribe)
+        let e2 = journal[1]
+        let before = try #require(index.search("allotment").first?.passages.first)
+        #expect(PassageResolver.resolve(before, in: e2) == .stale(.retranscribed))
+
+        try index.sync(journal)
+        let after = try #require(index.search("broad beans").first?.passages.first)
+        guard case .current(let text, _, _, _) = PassageResolver.resolve(after, in: e2) else {
+            Issue.record("Not current after sync")
+            return
+        }
+        #expect(Self.corrected.contains(text))
+    }
+}

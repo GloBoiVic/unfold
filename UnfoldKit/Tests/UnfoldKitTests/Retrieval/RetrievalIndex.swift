@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SQLite3
 @testable import UnfoldKit
@@ -13,12 +12,10 @@ struct IndexableEntry: Sendable {
     let transcript: String
     let timings: [WordTiming]
 
+    var textFingerprint: String { Fingerprint.text(transcript) }
+    var timingFingerprint: String { Fingerprint.timings(timings) }
     /// Changes whenever the transcript or its timings change (re-transcription).
-    var fingerprint: String {
-        var data = Data(transcript.utf8)
-        for word in timings { data.append(Data("|\(word.range.location),\(word.range.length),\(word.start),\(word.end)".utf8)) }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
+    var fingerprint: String { textFingerprint + timingFingerprint }
 }
 
 struct SyncReport: Equatable {
@@ -30,6 +27,8 @@ struct SyncReport: Equatable {
     var embedded = 0
     /// Entries left keyword-only because embedding failed; the next sync retries them.
     var embeddingFailures = 0
+    /// Entries in the input that were deleted before; they are never indexed again.
+    var skippedDeleted = 0
 }
 
 enum IndexError: LocalizedError {
@@ -45,7 +44,19 @@ enum IndexError: LocalizedError {
 /// A search result: an entry and its best passages, best first.
 struct EntryHit: Sendable {
     let entry: String
-    let passages: [Passage]
+    let passages: [IndexedPassage]
+    /// Recorded in a period the question names; the UI says why it's first.
+    var inNamedPeriod = false
+}
+
+/// Where entries from a period the question names go. None of these hides an entry.
+enum DatePolicy: String, CaseIterable, Sendable {
+    /// Matches from the period, then every other entry from the period, then other matches.
+    case periodFirst
+    /// Matches from the period, then other matches, then other entries from the period.
+    case matchesFirst
+    /// Matches from the period, then other matches. Unmatched entries aren't added.
+    case boostOnly
 }
 
 struct SearchOptions {
@@ -58,6 +69,7 @@ struct SearchOptions {
     var rerank = true
     /// Rank entries recorded in periods the question names ("spring 2023") first.
     var dates = true
+    var datePolicy = DatePolicy.matchesFirst
     /// Passages each ranking contributes.
     var depth = 50
     var rerankDepth = 30
@@ -73,7 +85,18 @@ final class RetrievalIndex {
     let url: URL?
     let maxWords: Int
     let embedder: (any PassageEmbedder)?
+    /// Test hook: called where an interruption would leave work half done.
+    /// Throwing simulates the app being killed at that point.
+    var interruption: ((Checkpoint) throws -> Void)?
     private var db: OpaquePointer?
+    private var removedInTransaction = false
+
+    enum Checkpoint {
+        /// Rows are deleted or replaced, but the transaction isn't committed.
+        case beforeCommit
+        /// The deletion is committed, but the full-text index isn't merged yet.
+        case beforeScrub
+    }
     private var vectors: [(row: Int64, entry: String, vector: [Float])]?
 
     /// `url` nil keeps the index in memory only.
@@ -93,7 +116,9 @@ final class RetrievalIndex {
                 PRAGMA secure_delete = ON;
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS entries(
-                    id TEXT PRIMARY KEY, recorded REAL NOT NULL, fingerprint TEXT NOT NULL, embedded INTEGER NOT NULL);
+                    id TEXT PRIMARY KEY, recorded REAL NOT NULL, fingerprint TEXT NOT NULL,
+                    text_fingerprint TEXT NOT NULL, timing_fingerprint TEXT NOT NULL, embedded INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS deleted(id TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS passages(
                     row INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, entry TEXT NOT NULL,
                     location INTEGER NOT NULL, length INTEGER NOT NULL,
@@ -107,6 +132,8 @@ final class RetrievalIndex {
                 try clear()
                 try setMeta("chunking", String(maxWords))
             }
+            // An earlier deletion was committed but the app stopped before the scrub.
+            if try meta("scrub_pending") != nil { try purgeDeletedText() }
             // Vectors from another model can't be compared with new ones.
             if let embedder, try meta("embedder") != embedder.identifier {
                 try exec("UPDATE passages SET vector = NULL; UPDATE entries SET embedded = 0;")
@@ -156,10 +183,20 @@ final class RetrievalIndex {
         }
         let current = Set(entries.map(\.id))
         for id in stored.keys.sorted() where !current.contains(id) {
-            try transaction { try removeRows(of: id) }
+            try transaction {
+                try removeRows(of: id)
+                try run("INSERT OR IGNORE INTO deleted(id) VALUES (?)", [.text(id)])
+            }
             report.removed += 1
         }
+        var deleted = Set<String>()
+        try query("SELECT id FROM deleted") { deleted.insert(text($0, 0)) }
         for entry in entries {
+            // A deleted entry in a stale copy of the journal must not come back.
+            if deleted.contains(entry.id) {
+                report.skippedDeleted += 1
+                continue
+            }
             let fingerprint = entry.fingerprint
             let old = stored[entry.id]
             if let old, old.fingerprint == fingerprint, old.embedded || embedder == nil {
@@ -180,8 +217,10 @@ final class RetrievalIndex {
             }
             try transaction {
                 try removeRows(of: entry.id)
-                try run("INSERT INTO entries(id, recorded, fingerprint, embedded) VALUES (?, ?, ?, ?)",
-                        [.text(entry.id), .double(entry.recordedAt.timeIntervalSince1970), .text(fingerprint), .int(vectors == nil ? 0 : 1)])
+                try run("""
+                    INSERT INTO entries(id, recorded, fingerprint, text_fingerprint, timing_fingerprint, embedded) VALUES (?, ?, ?, ?, ?, ?)
+                    """, [.text(entry.id), .double(entry.recordedAt.timeIntervalSince1970), .text(fingerprint),
+                          .text(entry.textFingerprint), .text(entry.timingFingerprint), .int(vectors == nil ? 0 : 1)])
                 for (index, passage) in passages.enumerated() {
                     try run("""
                         INSERT INTO passages(id, entry, location, length, context_location, context_length, audio_start, audio_end, vector)
@@ -202,10 +241,20 @@ final class RetrievalIndex {
         return report
     }
 
-    /// Removes one entry right away, as when the person deletes it.
+    /// Removes one entry right away, as when the person deletes it, and
+    /// remembers its ID so a stale copy of the journal can't bring it back.
     func delete(entry id: String) throws {
-        try transaction { try removeRows(of: id) }
+        try transaction {
+            try removeRows(of: id)
+            try run("INSERT OR IGNORE INTO deleted(id) VALUES (?)", [.text(id)])
+        }
         try purgeDeletedText()
+    }
+
+    func isDeleted(_ entry: String) throws -> Bool {
+        var found = false
+        try query("SELECT 1 FROM deleted WHERE id = ?", [.text(entry)]) { _ in found = true }
+        return found
     }
 
     /// Starts again from nothing; the next sync rebuilds everything.
@@ -215,7 +264,11 @@ final class RetrievalIndex {
         try purgeDeletedText()
     }
 
+    /// Deletes an entry's rows and, in the same transaction, records that the
+    /// file needs scrubbing, so an interruption before the scrub is caught on the next open.
     private func removeRows(of entry: String) throws {
+        try setMeta("scrub_pending", "1")
+        removedInTransaction = true
         try run("DELETE FROM terms WHERE rowid IN (SELECT row FROM passages WHERE entry = ?)", [.text(entry)])
         try run("DELETE FROM passages WHERE entry = ?", [.text(entry)])
         try run("DELETE FROM entries WHERE id = ?", [.text(entry)])
@@ -225,7 +278,9 @@ final class RetrievalIndex {
     /// Full-text deletes are lazy: removed words stay in the file until the
     /// index is merged. Merging, with `secure_delete` on, overwrites them.
     private func purgeDeletedText() throws {
+        try interruption?(.beforeScrub)
         try exec("INSERT INTO terms(terms) VALUES('optimize')")
+        try exec("DELETE FROM meta WHERE key = 'scrub_pending'")
     }
 
     // MARK: Search
@@ -239,6 +294,7 @@ final class RetrievalIndex {
         options: SearchOptions = SearchOptions(),
         reranker: (any PassageEmbedder)? = nil,
         limit: Int = 10,
+        now: Date = .now,
         calendar: Calendar = .current
     ) throws -> [EntryHit] {
         var lists: [[Int64]] = []
@@ -274,32 +330,46 @@ final class RetrievalIndex {
             }
         }
         var order = entryScores.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
-        if options.dates, let inScope = try entriesInPeriods(named: question, calendar: calendar) {
-            // Entries from the named period first, including ones no ranking found.
+        var inScope: [String: Date] = [:]
+        if options.dates {
+            inScope = try entriesInPeriods(try namedPeriods(in: question, now: now, calendar: calendar))
             let found = Set(order)
-            order = order.filter { inScope.keys.contains($0) }
-                + inScope.filter { !found.contains($0.key) }.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.map(\.key)
-                + order.filter { !inScope.keys.contains($0) }
+            let matchedInPeriod = order.filter { inScope.keys.contains($0) }
+            let matchedOutside = order.filter { !inScope.keys.contains($0) }
+            let unmatchedInPeriod = inScope.filter { !found.contains($0.key) }.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.map(\.key)
+            order = switch options.datePolicy {
+            case .periodFirst: matchedInPeriod + unmatchedInPeriod + matchedOutside
+            case .matchesFirst: matchedInPeriod + matchedOutside + unmatchedInPeriod
+            case .boostOnly: matchedInPeriod + matchedOutside
+            }
         }
-        var byEntry: [String: [(Passage, Double)]] = [:]
+        var byEntry: [String: [(IndexedPassage, Double)]] = [:]
         for (row, score) in passageScores { if let passage = passages[row] { byEntry[passage.entry, default: []].append((passage, score)) } }
         return order.prefix(limit).map { entry in
             let ranked = (byEntry[entry] ?? []).sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.range.location < $1.0.range.location }
-            return EntryHit(entry: entry, passages: ranked.map(\.0))
+            return EntryHit(entry: entry, passages: ranked.map(\.0), inNamedPeriod: inScope[entry] != nil)
         }
     }
 
-    /// Entries recorded in the periods the question names, with their
-    /// recording dates; nil when it names none or the journal has none there.
-    private func entriesInPeriods(named question: String, calendar: Calendar) throws -> [String: Date]? {
-        let periods = DateScope.periods(in: question, calendar: calendar)
-        guard !periods.isEmpty else { return nil }
+    /// The periods the question names that the journal has recordings in:
+    /// what search moves up, for the UI to show ("Showing spring 2023 first").
+    func namedPeriods(in question: String, now: Date = .now, calendar: Calendar = .current) throws -> [DateScope.Period] {
+        let periods = DateScope.periods(in: question, now: now, calendar: calendar)
+        guard !periods.isEmpty else { return [] }
+        var dates: [Date] = []
+        try query("SELECT recorded FROM entries") { dates.append(Date(timeIntervalSince1970: sqlite3_column_double($0, 0))) }
+        return periods.filter { period in dates.contains { period.interval.contains($0) } }
+    }
+
+    /// Entries recorded in the given periods, with their recording dates.
+    private func entriesInPeriods(_ periods: [DateScope.Period]) throws -> [String: Date] {
+        guard !periods.isEmpty else { return [:] }
         var matching: [String: Date] = [:]
         try query("SELECT id, recorded FROM entries") { row in
             let date = Date(timeIntervalSince1970: sqlite3_column_double(row, 1))
-            if periods.contains(where: { $0.contains(date) }) { matching[text(row, 0)] = date }
+            if periods.contains(where: { $0.interval.contains(date) }) { matching[text(row, 0)] = date }
         }
-        return matching.isEmpty ? nil : matching
+        return matching
     }
 
     /// The given passages ordered by late interaction with the question. The
@@ -354,21 +424,24 @@ final class RetrievalIndex {
         return loaded
     }
 
-    func passages(_ rows: [Int64]) throws -> [Int64: Passage] {
+    func passages(_ rows: [Int64]) throws -> [Int64: IndexedPassage] {
         guard !rows.isEmpty else { return [:] }
-        var result: [Int64: Passage] = [:]
+        var result: [Int64: IndexedPassage] = [:]
         let list = rows.map(String.init).joined(separator: ",")
         try query("""
-            SELECT row, id, entry, location, length, context_location, context_length, audio_start, audio_end
-            FROM passages WHERE row IN (\(list))
+            SELECT p.row, p.id, p.entry, p.location, p.length, p.context_location, p.context_length, p.audio_start, p.audio_end,
+                   e.text_fingerprint, e.timing_fingerprint
+            FROM passages p JOIN entries e ON e.id = p.entry WHERE p.row IN (\(list))
             """) { row in
-            result[sqlite3_column_int64(row, 0)] = Passage(
+            result[sqlite3_column_int64(row, 0)] = IndexedPassage(
                 id: text(row, 1),
                 entry: text(row, 2),
                 range: QuoteRange(location: Int(sqlite3_column_int64(row, 3)), length: Int(sqlite3_column_int64(row, 4))),
                 context: QuoteRange(location: Int(sqlite3_column_int64(row, 5)), length: Int(sqlite3_column_int64(row, 6))),
                 audioStart: sqlite3_column_type(row, 7) == SQLITE_NULL ? nil : sqlite3_column_double(row, 7),
-                audioEnd: sqlite3_column_type(row, 8) == SQLITE_NULL ? nil : sqlite3_column_double(row, 8)
+                audioEnd: sqlite3_column_type(row, 8) == SQLITE_NULL ? nil : sqlite3_column_double(row, 8),
+                textFingerprint: text(row, 9),
+                timingFingerprint: text(row, 10)
             )
         }
         return result
@@ -376,7 +449,7 @@ final class RetrievalIndex {
 
     // MARK: Inspection (tests and measurements)
 
-    func allPassages(of entry: String) throws -> [Passage] {
+    func allPassages(of entry: String) throws -> [IndexedPassage] {
         var rows: [Int64] = []
         try query("SELECT row FROM passages WHERE entry = ? ORDER BY location", [.text(entry)]) { rows.append(sqlite3_column_int64($0, 0)) }
         let found = try passages(rows)
@@ -400,7 +473,7 @@ final class RetrievalIndex {
         guard let url else { return 0 }
         return ["", "-journal", "-wal", "-shm"].reduce(0) { total, suffix in
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path + suffix)[.size] as? Int) ?? 0
-            return total + (size ?? 0)
+            return total + size
         }
     }
 
@@ -426,8 +499,10 @@ final class RetrievalIndex {
 
     private func transaction(_ body: () throws -> Void) throws {
         try exec("BEGIN IMMEDIATE")
+        removedInTransaction = false
         do {
             try body()
+            if removedInTransaction { try interruption?(.beforeCommit) }
             try exec("COMMIT")
         } catch {
             try? exec("ROLLBACK")
