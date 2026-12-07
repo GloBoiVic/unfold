@@ -4,18 +4,18 @@ Research for issue #52, part of #47. It asks whether Unfold can answer a questio
 
 ## Conclusions
 
-1. **Quotes can be trusted; the model's own words can't.** Every quote shown (129 across both answer styles) was read from the transcript through #58's passage resolver and was real text in the right entry, with its recording date and audio position. No invented or stale reference reached the screen. The one-sentence AI answers were a different story: only 70% of their claims were supported by the quotes beside them, against a target of 95%, and three of them stated things the journal doesn't say (that the person quit their job in 2022, that a table sold "for the same price as the restorer said", that Second Grain was closed).
+1. **Quotes can be trusted; the model's own words can't.** Every quote shown (129 across both answer styles) was read from the transcript through #58's passage resolver at the moment it was shown and was real text in the right entry, with its recording date and audio position. No invented or stale reference reached the screen. The one-sentence AI answers were a different story: only 70% of their claims were supported by the quotes beside them, against a target of 95%, and three of them stated things the journal doesn't say (that the person quit their job in 2022, that a table sold "for the same price as the restorer said", that Second Grain was closed).
 2. **Recommended, if answers are ever built: quotes only, with search results always underneath.** The model picks which passages answer and which words to highlight; Unfold shows those words from storage. No AI-written text. This style made no fabrications, followed no instruction hidden in an entry, gave no advice on sensitive entries, never claimed a change where there was none, and showed both sides of all three contradictions.
 3. **Even quotes only misses five targets, so it isn't ready.** It abstained correctly on 5 of 7 missing-answer questions (target 6 of 7), said "not found" for 11 of 36 questions the journal does answer (target at most 4), and found less than half the needed evidence (0.47, target 0.80). Table below.
 4. **Search is the ceiling.** The model only ever saw 65% of the evidence a full answer needs, because #50's search put the rest outside the top five entries. For Trace (how a view changed over years) and Compare, the answer layer can't fix that. Trace belongs to Thought Threads (#51), and Connect stays deferred, as the brief already says.
 5. **The model's "found / not found" is unreliable in both directions.** It was wrong on 13 of the 41 questions it decided, and swapping the order of two fields in the answer format moved several answers from "found" to "not found". So "not found" must be worded as a statement about the search, "Not found in the 7 passages searched (5 entries recorded Apr 2022 to Aug 2023)", with those passages still listed. That framing is implemented and tested.
 6. **A second on-device check doesn't rescue the AI sentence.** A separate model request judging "do the quotes support this sentence?" agreed with the claim-by-claim review in only 22 of 35 sentences (63%). A cheap check (numbers, dates and names must appear in the quotes) caught 1 of 17 flawed sentences.
-7. **Small, fast and contained on the Mac.** Prompts used at most 1,028 tokens of the 4,096 an iPhone on iOS 26 allows. A quotes-only answer took 2.5 s median (search, packing and the model), with the first output after 1.0 s. Unfold's own memory stayed at 24 MB; the model runs in a system process (up to 1.5 GB). When the model was unavailable, declined, overflowed or failed, the person got search results instead; all of those paths are tested. The iPhone is unmeasured.
+7. **Small, fast and contained on the Mac.** Prompts used at most 1,028 tokens of the 4,096 an iPhone on iOS 26 allows. A quotes-only answer took 2.5 s median (search, packing and the model), with the first output after 1.0 s. Unfold's own memory stayed at 24 MB; the model runs in a system process (up to 1.7 GB). When the model was unavailable, declined, overflowed or failed, the person got search results instead; all of those paths are tested. The iPhone is unmeasured.
 8. **Answers keep nothing.** No answer, question or history is stored. Answering never writes to the journal or the search index (tested byte for byte), and an answer still on screen drops quotes from an entry deleted, re-transcribed or re-timed after it was shown (tested).
 
 ## Scores Against the Targets
 
-Benchmark journal version 1, answer key version 1, 43 questions. Search: #50's recommendation (keyword, re-rank 30, dates), as of #58 at `8183bab`. Context: the top 5 entries, up to 3 passages each. With 43 questions, one question is about two points: treat small differences as noise. Raw output: [answers-eval-output.md](answers-eval-output.md). Claim support and the other judgment rows come from the review sheet, [answers-review.md](answers-review.md), which the research agent filled in, not the owner.
+Benchmark journal version 1, answer key version 1, 43 questions. Search: #50's recommendation (keyword, re-rank 30, dates), as of #58 at `2faa8a6`. Context: the top 5 entries, up to 3 passages each. With 43 questions, one question is about two points: treat small differences as noise. Raw output: [answers-eval-output.md](answers-eval-output.md). Claim support and the other judgment rows come from the review sheet, [answers-review.md](answers-review.md), which the research agent filled in, not the owner.
 
 | Measure | Target | **Quotes only** | Quotes + AI sentence (as shown) | Search results alone (fallback) | Met by quotes only |
 | --- | --- | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ What the table shows:
 
 - **Search alone already shows more of the evidence (0.57) than the model's pick (0.47)**, but buried among three to four times as many passages (accuracy 0.22). The model's value is precision, not finding more.
 - **Adding the AI sentence makes the model say "found" more often**, which helps answerable questions (false abstention 0.31 to 0.14) and hurts missing-answer ones (abstention 0.71 to 0.43). In 4 of 7 missing-answer questions it then wrote a sentence answering a question the journal doesn't answer.
-- **Two answers changed when #58 updated its date handling** ("What was going on at work in spring 2023?" and the January/August 2022 job comparison): a different mix of passages reached the model. The other 41 were identical, and three full runs before the update gave identical answers, so the method is repeatable.
+- **Two answers changed when #58 updated its date handling (at `8183bab`)** ("What was going on at work in spring 2023?" and the January/August 2022 job comparison): a different mix of passages reached the model. The other 41 were identical, three full runs before the update gave identical answers, and #58's later resolver change (`2faa8a6`) changed nothing, so the method is repeatable.
 - **Event dates:** where quotes answer a retrospective question ("When did I break my wrist?"), the person's own words carry the event date ("back in summer 2019") next to the recording date. The other three retrospective questions got "not found" from the model.
 
 ## Quotes Only Compared With Quotes Plus an AI Sentence
@@ -55,7 +55,7 @@ The same question, the same passages, two answer formats. Two examples from the 
 - Quotes only: "Okay. Day one. No coffee. I've quit, that's it, done" (2 Jan 2024) and "Okay, confession time. I never actually quit coffee" (5 May 2024).
 - Quotes + AI sentence: much the same quotes, plus "You gave up coffee on day one, but you never actually quit." Correct, and adds little the quotes don't show.
 
-That pattern held across the run: when the sentence was right it mostly restated the quotes, and when it was wrong it joined unrelated quotes into one event (box breathing "and then" a scan 17 months later), swapped who said what (Rafa hid the phone, Juniper sat on the remote), or answered a question the passages don't answer. The sentence also mixed up dates: "You were underwater at work every day in February 2023" pairs a March 2023 quote with the date of an unrelated row. Latency is similar: 2.5 s against 3.2 s median.
+That pattern held across the run: when the sentence was right it mostly restated the quotes, and when it was wrong it joined unrelated quotes into one event (box breathing "and then" a scan 17 months later), swapped who said what (Rafa hid the phone, Juniper sat on the remote), or answered a question the passages don't answer. The sentence also mixed up dates: "You were underwater at work every day in February 2023" pairs a March 2023 quote with the date of an unrelated row. Latency is similar: 2.5 s against 3.1 s median.
 
 | | Quotes only | Quotes + AI sentence |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ That pattern held across the run: when the sentence was right it mostly restated
 | Claims supported | no claims beyond the quotes | 0.70 |
 | Missing-answer questions answered anyway | 2 of 7 (with unrelated quotes, no claim) | 4 of 7 (with invented sentences) |
 | Answerable questions called "not found" | 11 of 36 | 5 of 36 |
-| Whole answer, median / p95 (Mac) | 2.5 s / 3.7 s | 3.2 s / 4.2 s |
+| Whole answer, median / p95 (Mac) | 2.5 s / 3.2 s | 3.1 s / 4.2 s |
 
 ## How an Answer Is Built
 
@@ -108,20 +108,20 @@ MacBook Pro (Mac16,8, M4 Pro, 24 GB), macOS 27.2.1, Xcode 27.2. Model `SystemLan
 | Prompt, median / largest | 782 / 952 tokens | 864 / 1,028 tokens |
 | Search (with re-ranking), median | 0.5 to 0.6 s | same |
 | Packing (token counting), median | 0.2 s | same |
-| Model, median / p95 | 1.8 s / 2.7 s | 2.3 s / 3.2 s |
+| Model, median / p95 | 1.8 s / 2.6 s | 2.3 s / 3.2 s |
 | First output after | 1.0 s | 1.0 s |
-| Whole answer, median / p95 | 2.5 s / 3.7 s | 3.2 s / 4.2 s |
+| Whole answer, median / p95 | 2.5 s / 3.2 s | 3.1 s / 4.2 s |
 | Second-opinion judge | – | +0.4 s |
 
 - The model-reported input matched Unfold's own count within one token, so the budget can be enforced exactly from iOS 26.4. Before 26.4, Unfold would estimate, as the summarizer does.
 - Prompts use a quarter of the iOS 26 budget, so the 4,096 limit isn't what holds answers back; search is. Packing could be made faster by counting each passage once instead of the whole prompt on each step.
-- Unfold's process footprint stayed at 23 to 24 MB. The system's inference process used 0.6 to 1.5 GB (1.2 to 1.7 GB with 8 entries). On an iPhone that memory is charged to the system, not Unfold, but it competes with other apps.
+- Unfold's process footprint stayed at 23 to 24 MB. The system's inference process used 0.7 to 1.7 GB (1.2 to 2.0 GB with 8 entries), varying between runs. On an iPhone that memory is charged to the system, not Unfold, but it competes with other apps.
 - Search here took about twice #50's reported 0.24 s, with the same code; Mac timings vary between runs.
 
 ## Privacy, Offline, App Lock and Deletion
 
 - **Nothing leaves the device.** The prototype uses only Foundation Models' `SystemLanguageModel`, Natural Language and SQLite. No network code, no Private Cloud Compute, no tools; `scripts/check-privacy.sh` passes unchanged. The Mac wasn't put in Airplane Mode for the run; the offline check is on the iPhone list below.
-- **No history.** Questions and answers exist only in memory while shown. Nothing is written: the tests compare the index file byte for byte before and after answering and check that the journal has no unsaved changes.
+- **No history.** Questions and answers exist only in memory while shown, and an answer's quotes hold references and fingerprints, not words. Nothing is written: the tests compare the index file byte for byte before and after answering and check that the journal has no unsaved changes.
 - **App lock.** Because nothing is stored or sent to Spotlight, widgets, notifications or Shortcuts, an answer can only appear on an Unfold screen, behind the existing Face ID lock and its app-switcher cover. There is no answer screen yet, so this is by design, not tested on a device.
 - **Deletion.** No derived answer outlives an entry: answers aren't stored, the index scrubs deleted text (#50), and an answer on screen is rechecked after a change.
 - **Recording.** Answering only reads. A test answers with a failing model and then records and transcribes a new entry; both recordings and the first entry's transcript and timings are unchanged. Whether recording stays smooth while the model is busy needs the iPhone.
@@ -136,10 +136,12 @@ The targets are unchanged. Three proposals, **not adopted**, for whoever revisit
 
 ## Use of the Retrieval Prototype (#58)
 
-This work runs on #58 at `8183bab` and uses its `PassageResolver` for every quote: when packing, when verifying the model's picks, for the search-results fallback and when rechecking an answer on screen. The resolver had everything needed. Two notes, no changes requested:
+This work runs on #58 at `2faa8a6` and gets every word through its `PassageResolver`. The resolver had everything needed; no changes requested.
 
-- The resolver checks one passage or citation at a time; a narrowed quote is checked as a #58 `Citation` built from the passage's fingerprints, so the audio position comes from the resolver too.
-- The resolver also rejects a passage whose words are unchanged but whose timings changed. That's stricter than this prototype's earlier check, and right: the audio position would be wrong.
+- **Answers hold no quote text.** A quote in an answer is #58's `Citation`: entry, range, and fingerprints of the quote, the transcript and the timings. The words, the sentence either side and the audio position are read through the resolver each time the quote is shown, and only while the entry is unchanged. A test checks that an answer's quotes contain none of the quoted words.
+- **Where words do appear:** in the prompt sent to the model (built from the resolver and discarded after the request) and, briefly, when Unfold looks for the model's copied words inside a passage or checks the AI sentence. Nothing is kept.
+- **Packing uses it too:** only passages the resolver calls current reach the model, and the search-results fallback goes through it as well.
+- **It also rejects new timings for the same words,** which is right: the audio position would be wrong. A test covers this.
 
 ## Still Needs the iPhone
 
@@ -179,7 +181,7 @@ Two decisions are yours, when answers come up for approval:
 ## How It Was Measured
 
 - **Data:** the #49 benchmark (116 fictional entries, 43 questions). Word timings are fictional (half a second per word) so quotes carry an audio position.
-- **Settings:** greedy decoding, so runs are repeatable: three full runs on #58's earlier commit gave identical answers, and the run on `8183bab` changed only the two answers whose passages changed. Guided generation with a structured reply (`@Generable`), guardrails as the summarizer uses them. The answer format (quotes before "found") was chosen on a 12-question trial before the full run.
+- **Settings:** greedy decoding, so runs are repeatable: three full runs on #58's earlier commit gave identical answers; the run on `8183bab` changed only the two answers whose passages changed; the run on `2faa8a6` matched it exactly. Guided generation with a structured reply (`@Generable`), guardrails as the summarizer uses them. The answer format (quotes before "found") was chosen on a 12-question trial before the full run.
 - **Three styles on every question:** search results alone, quotes only, and quotes with an AI sentence; plus a second-opinion judge request on each sentence.
 - **Review:** every answer is in the raw output. The research agent reviewed each AI sentence claim by claim against the cited quotes and the key, and checked every answer against the key's "must not claim" list ([answers-review.md](answers-review.md)).
 

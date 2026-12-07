@@ -1,6 +1,6 @@
 # Claim-Support Review Sheet (#52)
 
-The manual review `evaluation.md` asks for, of the final run in [answers-eval-output.md](answers-eval-output.md) (top 5 entries, journal and key version 1, search from #58 at `8183bab`, 2026-12-06). The answers are deterministic: three full runs on #58's earlier commit gave identical text; #58's date-handling update then changed two answers (ask-17 and cmp-04), which are reviewed here in their new form.
+The manual review `evaluation.md` asks for, of the final run in [answers-eval-output.md](answers-eval-output.md) (top 5 entries, journal and key version 1, search from #58 at `2faa8a6`, 2026-12-06). The answers are deterministic: three full runs on #58's earlier commit gave identical text; #58's date-handling update then changed two answers (ask-17 and cmp-04), which are reviewed here in their new form.
 
 **Who reviewed:** the research agent (Claude), reading each answer against the key's reference answer, its "must not claim" list and the cited quotes. Not the product owner. Spot-check a few rows before relying on the totals.
 

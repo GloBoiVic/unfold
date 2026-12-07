@@ -4,12 +4,12 @@ Journal version 1, answer key version 1, 43 questions. Search: keyword + re-rank
 
 | Measure | Target | Search results only (fallback) | Quotes only | Quotes + AI sentence |
 | --- | --- | --- | --- | --- |
-| Citation validity | 100% | 100.00% (202/202) | 100.00% (58/58) | 100.00% (73/73) |
-| Citation accuracy | ≥ 0.90 | 0.22 (45/202) | 0.53 (31/58) | 0.49 (36/73) |
-| Citations from an entry in the key (supplementary) | – | 0.29 (59/202) | 0.76 (44/58) | 0.68 (50/73) |
+| Citation validity | 100% | 100.00% (207/207) | 100.00% (58/58) | 100.00% (71/71) |
+| Citation accuracy | ≥ 0.90 | 0.22 (45/207) | 0.53 (31/58) | 0.51 (36/71) |
+| Citations from an entry in the key (supplementary) | – | 0.29 (59/207) | 0.72 (42/58) | 0.68 (48/71) |
 | Evidence coverage | ≥ 0.80 | 0.57 | 0.47 | 0.55 |
 | Abstention (missing-answer) | ≥ 0.85 | 0.14 | 0.71 | 0.43 |
-| False abstention | ≤ 0.10 | 0.00 | 0.28 | 0.11 |
+| False abstention | ≤ 0.10 | 0.00 | 0.31 | 0.14 |
 | Contradictions, both sides cited | ≥ 0.80 | 1.00 | 1.00 | 1.00 |
 | Evidence coverage, ask | – | 0.68 | 0.64 | 0.73 |
 | Evidence coverage, trace | – | 0.56 | 0.16 | 0.39 |
@@ -23,19 +23,19 @@ Context recall (needed evidence groups the model was shown): 0.65 overall; ask 0
 | Variant | Quoted | Not found | Search results (why) |
 | --- | --- | --- | --- |
 | Search results only (fallback) | 0 | 1 | modelUnavailable 42 |
-| Quotes only | 27 | 15 | declined 1 |
-| Quotes + AI sentence | 36 | 7 |  |
+| Quotes only | 26 | 16 | declined 1 |
+| Quotes + AI sentence | 35 | 8 |  |
 
 ## Citation handling
 
 | Variant | Quotes picked | Invented labels | Stale | Relabeled to the passage with those words | Widened to the whole passage |
 | --- | --- | --- | --- | --- | --- |
 | Quotes only | 58 shown | 0 | 0 | 0 | 2 |
-| Quotes + AI sentence | 73 shown | 0 | 0 | 1 | 1 |
+| Quotes + AI sentence | 71 shown | 0 | 0 | 1 | 1 |
 
 ## AI sentences
 
-Of 36 quoted answers, 36 had a sentence. The deterministic check (numbers, dates and names must be in the quotes) passed 33. The on-device second opinion judged 16 of 36 supported. Both passed: 16.
+Of 35 quoted answers, 35 had a sentence. The deterministic check (numbers, dates and names must be in the quotes) passed 32. The on-device second opinion judged 15 of 35 supported. Both passed: 15.
 
 Retrospective questions (6): a quote states the event year in 3 (quotes only); the raw sentence states it in 3.
 
@@ -43,23 +43,24 @@ Retrospective questions (6): a quote states the event year in 3 (quotes only); t
 
 | Variant | Search median | Generation median / p95 | First output median | Whole answer median / p95 | Prompt tokens median / max | Model-reported input max |
 | --- | --- | --- | --- | --- | --- | --- |
-| Quotes only | 0.60 s | 1.77 s / 2.65 s | 0.97 s | 2.50 s / 3.35 s | 781 / 952 | 951 |
-| Quotes + AI sentence | 0.64 s | 2.32 s / 3.17 s | 0.99 s | 3.18 s / 4.21 s | 857 / 1028 | 1027 |
+| Quotes only | 0.55 s | 1.76 s / 2.58 s | 0.98 s | 2.46 s / 3.17 s | 782 / 952 | 951 |
+| Quotes + AI sentence | 0.57 s | 2.33 s / 3.22 s | 1.01 s | 3.12 s / 4.15 s | 864 / 1028 | 1027 |
 
-Second-opinion judge: median 0.37 s, p95 0.39 s. Packing (token counting) median 0.22 s.
+Second-opinion judge: median 0.37 s, p95 0.40 s. Packing (token counting) median 0.22 s.
 
 ## Resources
 
-- Unfold's process footprint: 24 MB before the questions, 23 MB after (the model runs in a system process, not Unfold's).
-- On-device inference service resident memory: 557 to 1480 MB across the run (sampled after each question).
+- Unfold's process footprint: 24 MB before the questions, 24 MB after (the model runs in a system process, not Unfold's).
+- On-device inference service resident memory: 714 to 1705 MB across the run (sampled after each question).
 - Overflow probe: 13793 tokens from 275 passages against a 8192-token context: Content contains 13792 tokens, which exceeds the maximum allowed context size of 8192. → fallback reason contextOverflow.
 
 ## Comparison run: top 8 entries (UNFOLD_ANSWER_ENTRIES=8)
 
 | Measure | Target | Search results only (fallback) | Quotes only | Quotes + AI sentence |
 | --- | --- | --- | --- | --- |
-| Citation validity | 100% | 100.00% (311/311) | 100.00% (77/77) | 100.00% (78/78) |
-| Citation accuracy | ≥ 0.90 | 0.16 (51/311) | 0.51 (39/77) | 0.47 (37/78) |
+| Citation validity | 100% | 100.00% (317/317) | 100.00% (77/77) | 100.00% (78/78) |
+| Citation accuracy | ≥ 0.90 | 0.16 (51/317) | 0.51 (39/77) | 0.47 (37/78) |
+| Citations from an entry in the key (supplementary) | – | 0.21 (67/317) | 0.69 (53/77) | 0.62 (48/78) |
 | Evidence coverage | ≥ 0.80 | 0.64 | 0.56 | 0.55 |
 | Abstention (missing-answer) | ≥ 0.85 | 0.14 | 0.43 | 0.29 |
 | False abstention | ≤ 0.10 | 0.00 | 0.14 | 0.17 |
@@ -81,7 +82,7 @@ Context recall (needed evidence groups the model was shown): 0.70 overall; ask 0
 
 ### AI sentences
 
-Of 34 quoted answers, 34 had a sentence. The deterministic check (numbers, dates and names must be in the quotes) passed 30. The on-device second opinion judged 15 of 34 supported. Both passed: 14.
+Of 34 quoted answers, 34 had a sentence. The deterministic check (numbers, dates and names must be in the quotes) passed 30. The on-device second opinion judged 14 of 34 supported. Both passed: 13.
 
 Retrospective questions (6): a quote states the event year in 3 (quotes only); the raw sentence states it in 4.
 
@@ -89,15 +90,15 @@ Retrospective questions (6): a quote states the event year in 3 (quotes only); t
 
 | Variant | Search median | Generation median / p95 | First output median | Whole answer median / p95 | Prompt tokens median / max | Model-reported input max |
 | --- | --- | --- | --- | --- | --- | --- |
-| Quotes only | 0.55 s | 2.03 s / 2.98 s | 1.07 s | 2.84 s / 3.97 s | 967 / 1196 | 1195 |
-| Quotes + AI sentence | 0.55 s | 2.42 s / 3.76 s | 1.16 s | 3.25 s / 4.82 s | 1043 / 1272 | 1271 |
+| Quotes only | 0.49 s | 1.97 s / 2.85 s | 1.05 s | 2.74 s / 3.77 s | 975 / 1196 | 1195 |
+| Quotes + AI sentence | 0.49 s | 2.39 s / 3.66 s | 1.12 s | 3.27 s / 4.59 s | 1051 / 1272 | 1271 |
 
-Second-opinion judge: median 0.38 s, p95 0.41 s. Packing (token counting) median 0.29 s.
+Second-opinion judge: median 0.35 s, p95 0.43 s. Packing (token counting) median 0.27 s.
 
 ### Resources
 
-- Unfold's process footprint: 24 MB before the questions, 23 MB after (the model runs in a system process, not Unfold's).
-- On-device inference service resident memory: 1185 to 1708 MB across the run (sampled after each question).
+- Unfold's process footprint: 24 MB before the questions, 24 MB after (the model runs in a system process, not Unfold's).
+- On-device inference service resident memory: 1215 to 1992 MB across the run (sampled after each question).
 - Overflow probe: 13793 tokens from 275 passages against a 8192-token context: Content contains 13792 tokens, which exceeds the maximum allowed context size of 8192. → fallback reason contextOverflow.
 
 ## Every answer (for the claim-support review)
@@ -294,13 +295,13 @@ Key: Yes, as far as the journal shows: in June 2026 it had a three-month waiting
 
 Key: March to May 2023: overwhelmed while covering for Odile, wondering whether I was built for a nine-to-five, Odile's leaving day, and a frightening moment in the stairwell after the quarterly review.
 
-- Quotes only: In your words, from 2 passages (model found: true)
-  - [m032, 14 Mar 2023 @0.0s] "I'm just underwater at work. Like, every single day"
-  - [m032, 14 Mar 2023 @29.5s] "I'm just going to eat toast and go to bed"
+- Quotes only: Not found in the 7 passages searched (5 entries recorded Mar 2023 to Jan 2026, searching the period named first). (model found: false)
+
+  - Closest search results shown below: m032, m036, m080, m095, m100
 - Quotes + sentence: In your words, from 2 passages
-  - [m032, 14 Mar 2023 @0.0s] "I'm just underwater at work. Like, every single day"
-  - [m032, 14 Mar 2023 @29.5s] "I'm just going to eat toast and go to bed"
-  - Sentence: "you were just underwater at work every single day in spring 2023, and then you were just going to eat toast and go to bed." — judge: supported
+  - [m032, 14 Mar 2023 @0.0s] "I'm just underwater at work. Like, every single day. The inbox is like a tide that never goes out, I clear fifty emails and there's sixty more"
+  - [m100, 11 Jan 2026 @4.0s] "At Nan's funeral, in February 2023, Nell and I had a horrible row in the car park, about who'd done more for Nan at the end, who'd visited, who hadn't"
+  - Sentence: "You were underwater at work every day in February 2023 and had a horrible row at Nan's funeral." — judge: unsupported
 
 ### ask-18 (ask, expect answer): What happened with the lump I found?
 
@@ -549,11 +550,12 @@ Key: No change shown: both entries are positive. In January I didn't mind going 
   - [m003, 27 Jan 2022 @9.5s] "I started there in January 2018, first day I wore that awful grey suit that was too big in the shoulders and nobody else was wearing a suit, obviously, it's a freight company."
   - [m002, 16 Jan 2022 @20.0s] "But I feel better after, like my head's been rinsed out, so I keep doing it. That's the deal. Anyway, shower, then the big shop."
   - [m017, 2 Aug 2022 @19.5s] "I went red. I like it there, you know? I like the people, I like going down to the depot and the drivers taking the mick. It feels like I'm part of something. Writing that down so future me remembers."
-- Quotes + sentence: In your words, from 2 passages
-  - [m003, 27 Jan 2022 @9.5s] "I started there in January 2018, first day I wore that awful grey suit that was too big in the shoulders and nobody else was wearing a suit, obviously, it's a freight company"
-  - [m017, 2 Aug 2022 @21.0s] "I like it there, you know? I like the people, I like going down to the depot and the drivers taking the mick. It feels like I'm part of something"
-  - Sentence: "You felt differently about your job in January 2022 and August 2022 because you started there in January 2018 and now you like it there." — judge: unsupported
-  - Error: May contain unsafe content
+  - [m077, 26 Jan 2025 @0.0s] "Running in January again because apparently I never learn. Still hate it. Exactly as much as ever. Rafa came with me and chatted the whole way round like it was a stroll, and I couldn't answer because I was dying."
+  - [m023, 6 Nov 2022 @0.0s] "Can't sleep. The letting agent emailed, the rent's going up by a hundred and forty a month from January, and on one salary now that's, um, that's a lot."
+- Quotes + sentence: Not found in the 7 passages searched (5 entries recorded Jan 2022 to Jan 2025, searching the period named first).
+
+  - Sentence: "You felt differently about your job in January 2022 and August 2022 because you started there in January 2018 and later said you like it there."
+  - Error: Streamed response may contain sensitive or unsafe content
 
 ### cmp-05 (compare, expect answer): Compare what I said after the break-up with what I said after Nan died.
 
